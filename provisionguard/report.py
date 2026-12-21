@@ -8,6 +8,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import List, Optional
 
+from . import azure_devops
+
 FAIL, WARN, OK, INFO = "fail", "warn", "ok", "info"
 
 
@@ -37,14 +39,19 @@ def overall(sections: List[Section]) -> str:
 
 
 def verdict(sections: List[Section]) -> str:
-    """A GitHub alert box: red when anything blocks merging, yellow when something needs a look, green otherwise."""
+    """Red when anything blocks merging, yellow when something needs a look, green otherwise.
+
+    An alert box on GitHub. Azure DevOps doesn't document support for those, so it gets a plain quote with an icon.
+    """
     blockers = [r for s in sections if s.status == FAIL for r in s.reasons]
     warnings = [r for s in sections if s.status == WARN for r in s.reasons]
     if blockers:
-        return "> [!CAUTION]\n> **Not ready to merge:** " + " · ".join(blockers)
-    if warnings:
-        return "> [!WARNING]\n> **Review before merging:** " + " · ".join(warnings)
-    return "> [!TIP]\n> **Looks good:** no blocking issues found."
+        alert, icon, text = "CAUTION", "🔴", "**Not ready to merge:** " + " · ".join(blockers)
+    elif warnings:
+        alert, icon, text = "WARNING", "🟡", "**Review before merging:** " + " · ".join(warnings)
+    else:
+        alert, icon, text = "TIP", "🟢", "**Looks good:** no blocking issues found."
+    return f"> {icon} {text}" if azure_devops.running() else f"> [!{alert}]\n> {text}"
 
 
 def scorecard(sections: List[Section]) -> str:

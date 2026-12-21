@@ -51,6 +51,11 @@ inputs:
       Skip the review when the pull request changes nothing under terraform-dir, policy/ or the settings file.
       Set to false to review every pull request.
     default: "true"
+  upload-review-inputs:
+    description: >-
+      Set to true to save the plan and scanner results on the workflow run for one day, for troubleshooting.
+      The plan can contain passwords in plain text, and anyone who can read the repository can download it.
+    default: "false"
   fail-on:
     description: >-
       Fail the check on this verdict or worse: never, caution (red) or warning (yellow). With branch protection,
@@ -177,12 +182,13 @@ runs:
       shell: bash
       run: npm install --global @anthropic-ai/claude-code@2
 
-    - if: steps.changes.outputs.relevant == 'true'
+    - if: steps.changes.outputs.relevant == 'true' && inputs.upload-review-inputs == 'true'
       uses: actions/upload-artifact@v4
       with:
         name: provisionguard-review-inputs
         path: ${{ runner.temp }}/provisionguard/
         if-no-files-found: ignore
+        retention-days: 1
 
     - name: Review
       if: steps.changes.outputs.relevant == 'true'

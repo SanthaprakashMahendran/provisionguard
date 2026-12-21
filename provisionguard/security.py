@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import ai
+from . import ai, azure_devops
 from .config import policy_path, selected_scanners, terraform_dir
 from .plan_parser import ResourceChange
 from .report import FAIL, OK, WARN, Section, count
@@ -86,10 +86,12 @@ LEGEND = "<sub>🔴 fix before merging · 🟠 fix before production · 🟡 goo
 
 
 def _location(finding: SecurityFinding) -> str:
-    """Link to the lines on GitHub when running in CI; plain text otherwise."""
+    """Link to the lines on GitHub or Azure DevOps when running in CI; plain text otherwise."""
     start, end = finding.lines
     label = f"{finding.file_path.split('/')[-1]}:{start}"
     repo, sha = os.environ.get("GITHUB_REPOSITORY"), os.environ.get("HEAD_SHA")
+    if azure_devops.running() and sha and start:
+        return f"[{label}]({azure_devops.file_link(finding.file_path, sha, start, end)})"
     if not (repo and sha and start):
         return f"`{label}`"
     server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")

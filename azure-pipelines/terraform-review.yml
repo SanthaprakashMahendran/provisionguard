@@ -1,0 +1,145 @@
+# ProvisionGuard for Azure Pipelines: the steps that review one pull request.
+# See docs/azure-devops.md for the setup and examples/azure-pipelines.yml for how to use it.
+parameters:
+  - name: serviceConnection # Azure Resource Manager service connection (workload identity federation, read-only)
+    type: string
+  - name: terraformDir # folder with the Terraform code, relative to the repository root
+    type: string
+    default: infra
+  - name: terraformVersion
+    type: string
+    default: 1.17.3
+  - name: terraformInitArgs # e.g. -backend-config=storage_account_name=mystate
+    type: string
+    default: ""
+  - name: terraformPlanArgs # e.g. -var-file=prod.tfvars
+    type: string
+    default: ""
+  - name: scanners # checkov, trivy, comma-separated; empty means provisionguard.yaml, or Checkov
+    type: string
+    default: ""
+  - name: failOn # fail the check on this verdict or worse
+    type: string
+    default: never
+    values: [never, caution, warning]
+  - name: useClaude # sends the Terraform code and findings to Claude; needs the secret CLAUDE_CODE_OAUTH_TOKEN
+    type: boolean
+    default: false
+
+steps:
+  - checkout: self
+    path: s/code
+  - checkout: provisionguard # the name of the repository resource in your pipeline
+    path: s/provisionguard
+
+  - task: UsePythonVersion@0
+    inputs:
+      versionSpec: "3.12"
+
+  - bash: |
+      set -euo pipefail
+      python -m pip install --quiet "$(Pipeline.Workspace)/s/provisionguard"
+      mkdir -p "$(Agent.TempDirectory)/provisionguard"
+      cd "$(Agent.TempDirectory)"
+      base="https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}"
+      archive="terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
+      curl -fsSLO "$base/$archive" && curl -fsSLO "$base/terraform_${TERRAFORM_VERSION}_SHA256SUMS"
+      grep " $archive\$" "terraform_${TERRAFORM_VERSION}_SHA256SUMS" | sha256sum -c -
+      mkdir -p tools && unzip -qo "$archive" terraform -d tools
+      echo "##vso[task.prependpath]$(Agent.TempDirectory)/tools"
+    displayName: Install ProvisionGuard and Terraform
+    env:
+      TERRAFORM_VERSION: ${{ parameters.terraformVersion }}
+
+  # The plan is never published as an artifact: it can contain passwords in plain text.
+  - task: AzureCLI@2
+    displayName: Terraform plan
+    inputs:
+      azureSubscription: ${{ parameters.serviceConnection }}
+      addSpnToEnvironment: true
+      workingDirectory: $(Pipeline.Workspace)/s/code/${{ parameters.terraformDir }}
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: |
+        set -euo pipefail
+        export ARM_CLIENT_ID="$servicePrincipalId" ARM_TENANT_ID="$tenantId"
+        ARM_SUBSCRIPTION_ID="$(az account show --query id --output tsv)"
+        # The provider and the state backend read the connection ID under different names.
+        export ARM_SUBSCRIPTION_ID ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID="$AZURESUBSCRIPTION_SERVICE_CONNECTION_ID"
+        export ARM_OIDC_AZURE_SERVICE_CONNECTION_ID="$AZURESUBSCRIPTION_SERVICE_CONNECTION_ID"
+        out="$(Agent.TempDirectory)/provisionguard"
+        terraform init -input=false $INIT_ARGS
+        terraform plan -input=false -lock=false -out="$out/tfplan" $PLAN_ARGS
+        terraform show -json "$out/tfplan" > "$out/plan.json"
+    env:
+      INIT_ARGS: ${{ parameters.terraformInitArgs }}
+      PLAN_ARGS: ${{ parameters.terraformPlanArgs }}
+      ARM_USE_OIDC: "true"
+      ARM_USE_AZUREAD: "true" # read the state with the connection's own role, not the storage account key
+      ARM_RESOURCE_PROVIDER_REGISTRATIONS: none # registering providers needs write access
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)
+      TF_IN_AUTOMATION: "true"
+
+  # A scanner that fails is reported in the comment; the review still posts.
+  - bash: |
+      set -euo pipefail
+      out="$(Agent.TempDirectory)/provisionguard"
+      scanners=",$(python -m provisionguard.config scanners),"
+      status=0
+      if [[ "$scanners" == *",checkov,"* ]]; then
+        { python -m venv "$(Agent.TempDirectory)/checkov-venv" &&
+          "$(Agent.TempDirectory)/checkov-venv/bin/pip" install --quiet "checkov>=3,<4" &&
+          "$(Agent.TempDirectory)/checkov-venv/bin/checkov" --directory "$TF_DIR" --framework terraform \
+            --output json --quiet --soft-fail > "$out/checkov.json"; } || { rm -f "$out/checkov.json"; status=1; }
+      fi
+      if [[ "$scanners" == *",trivy,"* ]]; then
+        base="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
+        archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+        { (cd "$(Agent.TempDirectory)" &&
+            curl -fsSLO "$base/$archive" && curl -fsSLO "$base/trivy_${TRIVY_VERSION}_checksums.txt" &&
+            grep " $archive\$" "trivy_${TRIVY_VERSION}_checksums.txt" | sha256sum -c - &&
+            tar -xzf "$archive" -C tools trivy) &&
+          trivy config --quiet --format json --output "$out/trivy.json" "$TF_DIR"; } || { rm -f "$out/trivy.json"; status=1; }
+      fi
+      exit $status
+    displayName: Security scanners
+    continueOnError: true
+    workingDirectory: $(Pipeline.Workspace)/s/code
+    env:
+      TF_DIR: ${{ parameters.terraformDir }}
+      PROVISIONGUARD_SCANNERS: ${{ parameters.scanners }}
+      TRIVY_VERSION: 0.76.1
+
+  - ${{ if parameters.useClaude }}:
+      - bash: npm install --global @anthropic-ai/claude-code@2
+        displayName: Install Claude Code
+        continueOnError: true # without it the review still posts, minus the AI assessment
+
+  - bash: |
+      set -euo pipefail
+      # Outside a pull request there is nothing to comment on, so the review goes to the log.
+      dry_run=""
+      if [[ "$BUILD_REASON" != "PullRequest" ]]; then dry_run=--dry-run HEAD_SHA="$BUILD_SOURCEVERSION"; fi
+      python -m provisionguard.main --plan "$(Agent.TempDirectory)/provisionguard/plan.json" $dry_run
+    displayName: Review
+    workingDirectory: $(Pipeline.Workspace)/s/code
+    env:
+      TF_DIR: ${{ parameters.terraformDir }}
+      PROVISIONGUARD_SCANNERS: ${{ parameters.scanners }}
+      CHECKOV_RESULTS: $(Agent.TempDirectory)/provisionguard/checkov.json
+      TRIVY_RESULTS: $(Agent.TempDirectory)/provisionguard/trivy.json
+      PR_NUMBER: $(System.PullRequest.PullRequestId)
+      HEAD_SHA: $(System.PullRequest.SourceCommitId)
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      ${{ if parameters.useClaude }}:
+        AI_PROVIDER: claude-code
+        CLAUDE_CODE_OAUTH_TOKEN: $(CLAUDE_CODE_OAUTH_TOKEN)
+
+  - ${{ if ne(parameters.failOn, 'never') }}:
+      - bash: |
+          case "${{ parameters.failOn }}:$(ProvisionGuardVerdict)" in
+            caution:caution|warning:caution|warning:warning)
+              echo "##vso[task.logissue type=error]ProvisionGuard verdict: $(ProvisionGuardVerdict)"; exit 1 ;;
+          esac
+        displayName: Apply failOn

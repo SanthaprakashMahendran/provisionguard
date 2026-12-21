@@ -16,6 +16,8 @@ The comment starts with a **verdict** (🔴 not ready, 🟡 review first, 🟢 l
 
 Every push to the pull request updates the same comment. ProvisionGuard only **reads** from AWS; it never runs `terraform apply`.
 
+**Using Azure Repos and Azure Pipelines?** See [ProvisionGuard on Azure DevOps](docs/azure-devops.md) for the setup and the checks available for Azure.
+
 ## How it works
 
 1. A pull request is opened or updated in your Terraform repository.
@@ -49,10 +51,16 @@ provisionguard/
 │   ├── aws.py                  Shared helpers for the read-only AWS calls
 │   ├── report.py               Builds the comment: verdict, scorecard, sections
 │   ├── github_comment.py       Creates or updates the comment on the pull request
+│   ├── azure_devops.py         The same for Azure DevOps
 │   └── policies/               Default right-sizing and tagging policies
 ├── tests/                      Unit tests, with sample plans and fake AWS responses
+├── azure-pipelines/
+│   └── terraform-review.yml    The review steps for Azure Pipelines
+├── docs/
+│   └── azure-devops.md         Setup for Azure DevOps
 ├── examples/
-│   └── terraform-review.yml    Workflow to copy into your repository
+│   ├── terraform-review.yml    Workflow to copy into your repository
+│   └── azure-pipelines.yml     The same for Azure Repos
 └── .github/workflows/
     └── test.yml                Runs the tests on every change to this repository
 ```
@@ -143,6 +151,7 @@ Everything below is optional.
 | `claude-code-oauth-token` | | Enables the AI assessment and the diagram |
 | `github-token` | `github.token` | Token used to post the comment |
 | `skip-unchanged` | `true` | Skip pull requests that change nothing relevant. `false` reviews every one |
+| `upload-review-inputs` | `false` | Save the plan and scanner results on the run for one day, for troubleshooting. The plan can contain passwords in plain text |
 | `fail-on` | `never` | Fail the check on `caution` (red) or `warning` (yellow or red). With branch protection, this blocks merging |
 
 **Outputs:** `verdict` (`caution`, `warning` or `ok`) and `reviewed` (`true` or `false`).

@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import Any, Callable, Dict, List, Optional
 
-from . import ai
+from . import ai, azure_devops
 from .plan_parser import ResourceChange
 from .report import Section
 from .security import read_code
@@ -156,7 +156,7 @@ def diagram_review(
 ) -> Section:
     """No body (section left out) for small non-network changes, or when the AI can't produce a valid diagram."""
     title = "🗺️ Architecture"
-    if not wants_diagram(changes):
+    if azure_devops.running() or not wants_diagram(changes):  # Azure DevOps doesn't document Mermaid in comments
         return Section(title, "")
     # Unchanged resources are passed too, so a change is drawn in context (they show grey).
     diagram = (ask or ai.ask_json)(SYSTEM_PROMPT, build_prompt(changes, read_code()), SCHEMA)

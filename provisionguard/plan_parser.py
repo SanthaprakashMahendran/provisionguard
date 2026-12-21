@@ -7,6 +7,9 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 
+AZURE_PROVIDERS = {"azurerm", "azapi", "azuread"}
+
+
 @dataclass
 class ResourceChange:
     address: str
@@ -28,6 +31,10 @@ class ResourceChange:
         if actions <= {"no-op", "read"}:
             return "no-op"
         return "/".join(self.actions)
+
+    @property
+    def is_azure(self) -> bool:
+        return self.type.split("_")[0] in AZURE_PROVIDERS
 
     @property
     def values(self) -> Dict[str, Any]:
@@ -66,6 +73,19 @@ def resource_changes(plan: Dict[str, Any]) -> List[ResourceChange]:
             )
         )
     return changes
+
+
+def azure_only(plan: Dict[str, Any], changes: List[ResourceChange]) -> bool:
+    """True when the plan uses Azure and no AWS, so the checks that only know AWS don't apply."""
+    configured = plan.get("configuration", {}).get("provider_config", {}).values()
+    providers = {c.type.split("_")[0] for c in changes} | {p.get("name") for p in configured}
+    return bool(providers & AZURE_PROVIDERS) and "aws" not in providers
+
+
+def azure_locations(changes: List[ResourceChange]) -> List[str]:
+    """Azure regions the plan uses, written the way Azure does ("UK South" -> "uksouth")."""
+    locations = {c.values.get("location") for c in changes if c.is_azure}
+    return sorted({str(name).replace(" ", "").lower() for name in locations if name})
 
 
 def plan_region(plan: Dict[str, Any]) -> str:

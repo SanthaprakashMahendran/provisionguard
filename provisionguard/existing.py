@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from .aws import AwsClients, error_code, pages
-from .plan_parser import ResourceChange, plan_region
+from .plan_parser import ResourceChange, azure_only, plan_region
 from .report import FAIL, OK, WARN, Section, count
 
 # ---- 6a: name clashes ----------------------------------------------------------------------------------------
@@ -127,6 +127,17 @@ STATEFUL_TYPES = {
     "aws_eks_cluster": "every workload running on the cluster goes down",
     "aws_vpc": "everything inside the VPC must be rebuilt",
     "aws_iam_role": "the role gets a new ID; anything that trusts or refers to the old role loses access",
+    "azurerm_resource_group": "everything inside the resource group is deleted with it",
+    "azurerm_virtual_network": "everything inside the virtual network must be rebuilt",
+    "azurerm_virtual_network_gateway": "every VPN connection through it goes down, and rebuilding can take 45 minutes",
+    "azurerm_firewall": "traffic routed through the firewall stops until it is rebuilt",
+    "azurerm_linux_virtual_machine": "the server is rebuilt: local data is lost",
+    "azurerm_windows_virtual_machine": "the server is rebuilt: local data is lost",
+    "azurerm_managed_disk": "the disk and its data are lost",
+    "azurerm_storage_account": "the storage account and its data are lost",
+    "azurerm_key_vault": "its secrets, keys and certificates are unavailable until the vault is recovered",
+    "azurerm_recovery_services_vault": "the backups stored in it are lost",
+    "azurerm_log_analytics_workspace": "the collected logs are lost",
 }
 NOT_RESOURCE_PREFIXES = ("local.", "var.", "each.", "count.", "data.", "module.", "path.", "self.", "terraform.")
 
@@ -274,6 +285,8 @@ def existing_review(plan: Dict, changes: List[ResourceChange], aws: Optional[Aws
         parts.append(f"| Resource | Name | Result |\n|---|---|---|\n{rows}")
         if failing < len(clashes):
             parts.append("<sub>Duplicates are matched by Name tag, so check before assuming it's the same resource.</sub>")
+    elif azure_only(plan, changes):
+        parts.append("ℹ️ Whether new names are already taken isn't checked for Azure yet.")
     else:
         parts.append("✅ No name clashes: nothing this change creates already exists in AWS.")
 

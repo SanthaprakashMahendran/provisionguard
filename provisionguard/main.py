@@ -8,11 +8,12 @@ from collections import Counter
 from datetime import datetime, timezone
 from typing import Callable, Dict, List, Tuple
 
+from . import azure_devops
 from .cost import cost_review
 from .diagram import diagram_review
 from .existing import existing_review
 from .github_comment import upsert_comment
-from .plan_parser import ResourceChange, load_plan, plan_region, resource_changes
+from .plan_parser import ResourceChange, azure_locations, azure_only, load_plan, plan_region, resource_changes
 from .quotas import quota_review
 from .report import WARN, Section, assemble, overall
 from .rightsizing import rightsizing_review
@@ -30,11 +31,15 @@ def plan_details_review(plan: Dict, changes: List[ResourceChange]) -> Section:
     rows = "\n".join(
         f"| `{rtype}` | {ACTION_ICONS.get(action, '⚪')} {action} | {n} |" for (rtype, action), n in sorted(by_type.items())
     )
+    azure = azure_only(plan, changes)
+    region = ", ".join(azure_locations(changes)) or "Azure" if azure else plan_region(plan)
     body = (
-        f"<details><summary>{summary} · {plan_region(plan)} · Terraform {plan.get('terraform_version', '?')}"
+        f"<details><summary>{summary} · {region} · Terraform {plan.get('terraform_version', '?')}"
         "</summary>\n\n"
         f"| Resource type | Action | Count |\n|---|---|---:|\n{rows}\n\n</details>"
     )
+    if azure:
+        body += "\n\nℹ️ Service quotas, right-sizing and cost aren't checked for Azure yet."
     return Section("📋 Plan details", body)
 
 
@@ -51,6 +56,10 @@ REVIEWS: List[Tuple[str, Callable[[Dict, List[ResourceChange]], Section]]] = [
 ]
 
 
+# These only know AWS. On an Azure plan they would find nothing and look like a pass, so they are left out.
+AWS_ONLY = {quota_review, rightsizing_review, cost_review}
+
+
 def build_report(plan: Dict) -> str:
     return build_review(plan)[0]
 
@@ -58,8 +67,11 @@ def build_report(plan: Dict) -> str:
 def build_review(plan: Dict) -> Tuple[str, str]:
     """The comment text and the overall verdict ("caution", "warning" or "ok")."""
     changes = resource_changes(plan)
+    skipped = AWS_ONLY if azure_only(plan, changes) else set()
     sections = []
     for title, review in REVIEWS:
+        if review in skipped:
+            continue
         try:
             sections.append(review(plan, changes))
         except Exception as exc:  # One broken check shouldn't hide the rest of the review.
@@ -80,14 +92,18 @@ def main() -> int:
     if os.environ.get("GITHUB_OUTPUT"):  # lets the action expose the verdict and optionally fail on it
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
             f.write(f"verdict={verdict}\n")
+    if azure_devops.running():
+        azure_devops.set_verdict(verdict)
 
     if args.dry_run:
         print(report)
         return 0
 
-    repo = os.environ["GITHUB_REPOSITORY"]
     pr_number = int(os.environ["PR_NUMBER"])
-    url = upsert_comment(repo, pr_number, report, os.environ["GITHUB_TOKEN"])
+    if azure_devops.running():
+        url = azure_devops.upsert_comment(pr_number, report, os.environ["SYSTEM_ACCESSTOKEN"])
+    else:
+        url = upsert_comment(os.environ["GITHUB_REPOSITORY"], pr_number, report, os.environ["GITHUB_TOKEN"])
     print(f"Posted review: {url}")
     return 0
 
