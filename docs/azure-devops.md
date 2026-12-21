@@ -1,0 +1,77 @@
+# ProvisionGuard on Azure DevOps
+
+Reviews pull requests in Azure Repos with Azure Pipelines, for Terraform that builds Azure. The review is one comment on the pull request, updated on every push.
+
+| Check | On Azure plans |
+|---|---|
+| 🔒 Security | Yes: Checkov, Trivy or both. Assessed by Claude only if you turn that on |
+| 💥 Existing infrastructure | Updates, replacements and deletions, with what depends on them. Not yet: names already taken |
+| 🏷️ Tagging | Yes |
+| 📊 Quotas, 📏 Right-sizing, 💰 Cost | Not yet, so they are left out of the review |
+| 🗺️ Architecture | Not in Azure DevOps comments |
+
+## Setup
+
+You need an Azure DevOps project, an Azure subscription and permission to create a service connection.
+
+A new Azure DevOps organization can't use Microsoft-hosted agents until Microsoft grants the free tier. [Request it](https://aka.ms/azpipelines-parallelism-request) first, because it can take several business days.
+
+### 1. Import ProvisionGuard
+
+*Repos* → the repository menu → *Import repository*, with the clone URL `https://github.com/SanthaprakashMahendran/provisionguard.git` and the name `provisionguard`. The pipeline then uses your own copy, and you decide when to update it.
+
+### 2. Create a read-only service connection
+
+1. *Project settings* → *Service connections* → *New* → *Azure Resource Manager* → *App registration (automatic)* with *Workload identity federation*. Choose the subscription and name it `provisionguard-reader`.
+2. In the Azure portal, open the subscription → *Access control (IAM)*. Azure DevOps gives a new connection the **Contributor** role: add **Reader** for it, then remove Contributor.
+
+If your Terraform state is in a storage account, also give the connection **Storage Blob Data Reader** on that account.
+
+### 3. Add the pipeline
+
+Copy [`azure-pipelines.yml`](../examples/azure-pipelines.yml) to the root of your Terraform repository and set `terraformDir`. Then *Pipelines* → *New pipeline* → *Azure Repos Git* → your repository → *Existing Azure Pipelines YAML file*, and save it. The first run asks for permission to use the service connection and the `provisionguard` repository: choose *Permit*.
+
+### 4. Let it comment
+
+*Project settings* → *Repositories* → your repository → *Security* → `<Project> Build Service (<Organization>)` → *Contribute to pull requests*: **Allow**.
+
+### 5. Run it on pull requests
+
+*Project settings* → *Repositories* → your repository → *Policies* → *Branch policies* → `main` → *Build validation* → **+**:
+
+- *Build pipeline*: the one from step 3
+- *Path filter*: `/infra/*;/policy/*;/provisionguard.yaml`, so other pull requests are skipped
+- *Policy requirement*: Optional while you try it out
+
+## Options
+
+Set these under `parameters:` in your pipeline.
+
+| Parameter | Default | Purpose |
+|---|---|---|
+| `serviceConnection` | | Required. The service connection's name |
+| `terraformDir` | `infra` | Folder with the Terraform code |
+| `terraformVersion` | `1.17.3` | Version used for the plan. Older versions may not support this login for state in a storage account |
+| `terraformInitArgs` | | Extra `terraform init` arguments, e.g. backend settings |
+| `terraformPlanArgs` | | Extra `terraform plan` arguments, e.g. `-var-file=prod.tfvars` |
+| `scanners` | | `checkov`, `trivy`. Overrides `provisionguard.yaml` |
+| `failOn` | `never` | Fail the check on `caution` (red) or `warning` (yellow or red) |
+| `useClaude` | `false` | Sends the Terraform code and findings to Claude for an assessment. Needs the secret pipeline variable `CLAUDE_CODE_OAUTH_TOKEN` |
+
+Without `useClaude`, security findings are listed but not ranked, so on their own they make the verdict yellow, never red.
+
+## Safety
+
+- The pipeline only runs `terraform plan`, with a read-only connection and no stored keys.
+- The plan is never published as an artifact, because it can contain passwords in plain text.
+- Nothing is sent to an AI model unless you set `useClaude`.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| "No hosted parallelism has been purchased or granted" | The free tier isn't granted yet; see the start of [Setup](#setup) |
+| The pull request doesn't start the pipeline | Check the branch policy and its path filter. Draft pull requests don't start it |
+| 403 when posting the review | Step 4 is missing, or was set on another repository |
+| 403 while reading the state | Give the connection *Storage Blob Data Reader* on the storage account |
+| 403 on `listKeys` or a secret during the plan | Reader can't read keys or secrets. Give the connection a read role for that resource |

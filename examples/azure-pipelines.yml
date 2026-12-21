@@ -1,0 +1,19 @@
+# Reviews every pull request with ProvisionGuard. Pull requests start it through a branch policy
+# (Build validation), because Azure Repos ignores `pr:` triggers in YAML.
+trigger: none
+
+resources:
+  repositories:
+    - repository: provisionguard # keep this name, the template refers to it
+      type: git
+      name: provisionguard # the imported repository; use Project/provisionguard if it is in another project
+      ref: refs/heads/main # pin a release tag for real use, e.g. refs/tags/v1.1.0
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - template: azure-pipelines/terraform-review.yml@provisionguard
+    parameters:
+      serviceConnection: provisionguard-reader
+      terraformDir: infra

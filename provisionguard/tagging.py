@@ -21,8 +21,8 @@ class TagProblem:
 
 
 def _taggable(change: ResourceChange) -> bool:
-    """Resources that can carry tags have a tags_all attribute in the plan."""
-    return change.after is not None and "tags_all" in change.after
+    """Resources that can carry tags have a tags_all (AWS) or tags (Azure) attribute in the plan."""
+    return change.after is not None and ("tags" if change.is_azure else "tags_all") in change.after
 
 
 def _tag_references(plan: Dict) -> Dict[str, List[str]]:
@@ -57,6 +57,9 @@ def check_tags(plan: Dict, changes: List[ResourceChange], policy: Dict[str, Any]
     results = []
     for change in taggable:
         tags = change.tags
+        if change.is_azure:  # Azure treats Owner and owner as the same tag, so use the policy's spelling
+            spelling = {key.lower(): key for key in [*required, *allowed]}
+            tags = {spelling.get(key.lower(), key): value for key, value in tags.items()}
         lower = {k.lower(): k for k in tags}
         problem = TagProblem(change.address)
         missing = [key for key in required if key not in tags]
