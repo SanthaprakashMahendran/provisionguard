@@ -1,6 +1,6 @@
 import unittest
 
-from provisionguard.aws import AwsClients
+from provisionguard.aws_clients import AwsClients
 from provisionguard.existing import dependents, existing_section, find_clashes, find_impacts
 from provisionguard.plan_parser import ResourceChange
 

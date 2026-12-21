@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from .config import policy_label, policy_path
-from .cost import RDS_ENGINES, RDS_STORAGE
+from .aws_cost import RDS_ENGINES, RDS_STORAGE
+from .aws_pricing import HOURS_PER_MONTH, Pricer, default_pricer
+from .config import load_policy, policy_label
 from .plan_parser import ResourceChange, plan_region
-from .pricing import HOURS_PER_MONTH, Pricer, default_pricer
 from .report import OK, WARN, Section, count
 
 ENVIRONMENT_ALIASES = {"development": "dev", "stage": "staging", "stg": "staging", "production": "prod", "prd": "prod"}
@@ -22,14 +21,6 @@ class Finding:
     rule: str
     suggested: str
     monthly_saving: Optional[float]  # negative when the fix costs more (e.g. adding Multi-AZ)
-
-
-def load_policy(path: Optional[Path] = None) -> Dict[str, Dict[str, Any]]:
-    import yaml
-
-    path = path or policy_path("rightsizing")
-    with open(path, encoding="utf-8") as f:
-        return yaml.safe_load(f) or {}
 
 
 def environment_of(change: ResourceChange) -> Optional[str]:
@@ -142,7 +133,7 @@ def rightsizing_review(
     policy: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> Section:
     region = plan_region(plan)
-    policy = load_policy() if policy is None else policy
+    policy = load_policy("rightsizing") if policy is None else policy
 
     findings: List[Finding] = []
     untagged: List[str] = []

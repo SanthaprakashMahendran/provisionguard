@@ -1,7 +1,7 @@
 import unittest
 
 from provisionguard.plan_parser import ResourceChange
-from provisionguard.quotas import AwsClients, _is_standard, planned_standard_vcpus, quota_limit, quota_section
+from provisionguard.aws_quotas import AwsClients, _is_standard, planned_standard_vcpus, quota_limit, quota_section
 
 PLAN = {"variables": {"aws_region": {"value": "us-east-1"}}}
 VCPUS = {"t3.micro": 2, "t3.medium": 2, "t3.large": 2, "m5.2xlarge": 8}

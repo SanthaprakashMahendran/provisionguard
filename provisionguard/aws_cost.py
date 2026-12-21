@@ -5,8 +5,8 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Tuple
 
+from .aws_pricing import HOURS_PER_MONTH, Pricer, default_pricer
 from .plan_parser import ResourceChange, plan_region
-from .pricing import HOURS_PER_MONTH, Pricer, default_pricer
 from .report import INFO, Section, count
 
 # Resource types AWS doesn't charge for on their own.

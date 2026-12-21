@@ -1,9 +1,10 @@
 import importlib.util
 import unittest
 
-from provisionguard.pricing import Pricer
-from provisionguard.rightsizing import environment_of, load_policy, rightsizing_section
-from tests.test_cost import REGION, FakeEksClient, FakePricingClient, change
+from provisionguard.aws_pricing import Pricer
+from provisionguard.aws_rightsizing import environment_of, rightsizing_section
+from provisionguard.config import load_policy
+from tests.test_aws_cost import REGION, FakeEksClient, FakePricingClient, change
 
 POLICY = {
     "dev": {"max_ec2": "t3.medium", "max_rds": "db.t3.medium", "rds_multi_az": "forbidden"},
@@ -115,7 +116,7 @@ class DatabaseTest(unittest.TestCase):
 @unittest.skipUnless(importlib.util.find_spec("yaml"), "PyYAML not installed")
 class PolicyFileTest(unittest.TestCase):
     def test_policy_file_matches_agreed_defaults(self):
-        self.assertEqual(load_policy(), POLICY)
+        self.assertEqual(load_policy("rightsizing"), POLICY)
 
 
 if __name__ == "__main__":
