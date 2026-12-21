@@ -12,7 +12,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
-from .aws import AwsClients, error_code, pages
+from .aws_clients import AwsClients, error_code, pages
 from .plan_parser import ResourceChange, azure_only, plan_region
 from .report import FAIL, OK, WARN, Section, count
 

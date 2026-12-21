@@ -2,8 +2,7 @@ import importlib.util
 import unittest
 
 from provisionguard.plan_parser import ResourceChange
-from provisionguard.rightsizing import load_policy
-from provisionguard.config import policy_path
+from provisionguard.config import load_policy
 from provisionguard.tagging import check_tags, tagging_section
 
 POLICY = {"required_tags": ["owner", "cost-center", "environment"],
@@ -99,7 +98,7 @@ class TaggingTest(unittest.TestCase):
 @unittest.skipUnless(importlib.util.find_spec("yaml"), "PyYAML not installed")
 class PolicyFileTest(unittest.TestCase):
     def test_policy_file(self):
-        self.assertEqual(load_policy(policy_path("tagging")), POLICY)
+        self.assertEqual(load_policy("tagging"), POLICY)
 
 
 if __name__ == "__main__":

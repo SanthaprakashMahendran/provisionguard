@@ -5,16 +5,16 @@ import unittest
 from unittest import mock
 
 from provisionguard import main
-from provisionguard.cost import cost_review
+from provisionguard.aws_cost import cost_review
+from provisionguard.aws_pricing import Pricer
+from provisionguard.aws_quotas import quota_review
+from provisionguard.aws_rightsizing import rightsizing_review
 from provisionguard.existing import existing_review
-from provisionguard.pricing import Pricer
-from provisionguard.quotas import quota_review
 from provisionguard.report import FAIL, INFO, OK, WARN, Section, assemble, scorecard, verdict
-from provisionguard.rightsizing import rightsizing_review
 from provisionguard.security import security_review
 from provisionguard.tagging import tagging_review
-from tests import test_existing, test_quotas, test_rightsizing, test_security, test_tagging
-from tests.test_cost import FakeEksClient, FakePricingClient
+from tests import test_aws_quotas, test_aws_rightsizing, test_existing, test_security, test_tagging
+from tests.test_aws_cost import FakeEksClient, FakePricingClient
 
 
 class VerdictTest(unittest.TestCase):
@@ -70,19 +70,21 @@ class StatusTest(unittest.TestCase):
         self.assertEqual(section.reasons, ["1 name clash that fails on apply"])
 
     def test_quotas(self):
-        ec2 = test_quotas.FakeEc2(instances=[test_quotas.running("m5.2xlarge", 4), test_quotas.running("c5.xlarge", 2),
-                                             test_quotas.running("m5.large", 1)], vpcs=4)
-        section = quota_review(test_quotas.PLAN, test_quotas.demo_changes(), test_quotas.aws(ec2=ec2))
+        running = test_aws_quotas.running
+        ec2 = test_aws_quotas.FakeEc2(
+            instances=[running("m5.2xlarge", 4), running("c5.xlarge", 2), running("m5.large", 1)], vpcs=4)
+        section = quota_review(test_aws_quotas.PLAN, test_aws_quotas.demo_changes(), test_aws_quotas.aws(ec2=ec2))
         self.assertEqual((section.status, section.score), (FAIL, "🔴 1 will be exceeded"))
-        ok = quota_review(test_quotas.PLAN, test_quotas.demo_changes(), test_quotas.aws())
+        ok = quota_review(test_aws_quotas.PLAN, test_aws_quotas.demo_changes(), test_aws_quotas.aws())
         self.assertEqual((ok.status, ok.score), (OK, "✅ 5 quotas under 80%"))
 
     def test_rightsizing(self):
         dev = {"environment": "dev"}
-        changes = [test_rightsizing.instance("worker", "m5.2xlarge", dev),
-                   test_rightsizing.node_group("t3.large", 2, dev), test_rightsizing.database("db.m5.large", False, dev)]
-        section = rightsizing_review(test_rightsizing.PLAN, changes, Pricer(FakePricingClient(), FakeEksClient()),
-                                     test_rightsizing.POLICY)
+        changes = [test_aws_rightsizing.instance("worker", "m5.2xlarge", dev),
+                   test_aws_rightsizing.node_group("t3.large", 2, dev),
+                   test_aws_rightsizing.database("db.m5.large", False, dev)]
+        section = rightsizing_review(test_aws_rightsizing.PLAN, changes, Pricer(FakePricingClient(), FakeEksClient()),
+                                     test_aws_rightsizing.POLICY)
         self.assertEqual((section.status, section.score), (WARN, "⚠️ 3 over policy · save $388.07/month"))
         self.assertNotIn("`", section.body.split("<sub>")[-1])  # footer has no code boxes
 

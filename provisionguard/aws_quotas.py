@@ -5,7 +5,7 @@ import sys
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
 
-from .aws import AwsClients, error_code as _error_code, pages as _pages
+from .aws_clients import AwsClients, error_code as _error_code, pages as _pages
 from .plan_parser import ResourceChange, plan_region
 from .report import FAIL, INFO, OK, WARN, Section, count
 

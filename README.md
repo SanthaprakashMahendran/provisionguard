@@ -35,23 +35,24 @@ Nothing is copied into your repository: the only thing you add is one workflow f
 provisionguard/
 ├── action.yml                  The action: its inputs, outputs and the steps it runs
 ├── pyproject.toml              Python package: dependencies (boto3, pyyaml), Python 3.9+, bundled policies
-├── provisionguard/             The Python code
+├── provisionguard/             The Python code: aws_ files are for AWS, azure_ for Azure, the rest is shared
 │   ├── main.py                 Entry point: runs every check and posts the review
 │   ├── changes.py              Skips pull requests that don't touch Terraform
-│   ├── config.py               Reads provisionguard.yaml and finds the policies
+│   ├── config.py               Reads provisionguard.yaml and the policies
 │   ├── plan_parser.py          Reads the terraform plan
 │   ├── security.py             Security section (with scanners.py, which reads each scanner's output)
 │   ├── existing.py             Existing infrastructure section
-│   ├── quotas.py               Service quotas section
-│   ├── rightsizing.py          Right-sizing section
 │   ├── tagging.py              Tagging section
-│   ├── cost.py                 Cost section (with pricing.py, which looks up AWS prices)
 │   ├── diagram.py              Architecture section
 │   ├── ai.py                   The only file that talks to the AI model
-│   ├── aws.py                  Shared helpers for the read-only AWS calls
 │   ├── report.py               Builds the comment: verdict, scorecard, sections
-│   ├── github_comment.py       Creates or updates the comment on the pull request
-│   ├── azure_devops.py         The same for Azure DevOps
+│   ├── github_comment.py       Creates or updates the comment on a GitHub pull request
+│   ├── aws_quotas.py           Service quotas section
+│   ├── aws_rightsizing.py      Right-sizing section
+│   ├── aws_cost.py             Cost section
+│   ├── aws_pricing.py          Looks up AWS prices
+│   ├── aws_clients.py          Shared helpers for the read-only AWS calls
+│   ├── azure_devops.py         Creates or updates the comment on an Azure DevOps pull request
 │   └── policies/               Default right-sizing and tagging policies
 ├── tests/                      Unit tests, with sample plans and fake AWS responses
 ├── azure-pipelines/
@@ -59,8 +60,8 @@ provisionguard/
 ├── docs/
 │   └── azure-devops.md         Setup for Azure DevOps
 ├── examples/
-│   ├── terraform-review.yml    Workflow to copy into your repository
-│   └── azure-pipelines.yml     The same for Azure Repos
+│   ├── aws-github-actions.yml  AWS on GitHub: workflow to copy into your repository
+│   └── azure-pipelines.yml     Azure on Azure DevOps: pipeline to copy into your repository
 └── .github/workflows/
     └── test.yml                Runs the tests on every change to this repository
 ```
@@ -107,7 +108,7 @@ In your repository: *Settings* → *Secrets and variables* → *Actions*:
 
 ### 3. Add the workflow
 
-Save this as `.github/workflows/terraform-review.yml` (a commented copy is in [`examples/`](examples/terraform-review.yml)):
+Save this as `.github/workflows/terraform-review.yml` (a commented copy is in [`examples/`](examples/aws-github-actions.yml)):
 
 ```yaml
 name: Terraform review

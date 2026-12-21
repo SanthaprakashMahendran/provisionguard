@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from provisionguard.cost import (
+from provisionguard.aws_cost import (
     cost_section,
     ec2_instance_cost,
     eip_cost,
@@ -11,7 +11,7 @@ from provisionguard.cost import (
     rds_instance_cost,
 )
 from provisionguard.plan_parser import ResourceChange
-from provisionguard.pricing import Pricer
+from provisionguard.aws_pricing import Pricer
 
 REGION = "us-east-1"
 EC2_LINUX = {"operatingSystem": "Linux", "tenancy": "Shared", "preInstalledSw": "NA",

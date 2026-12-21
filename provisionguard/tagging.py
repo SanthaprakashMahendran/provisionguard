@@ -5,10 +5,9 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from .config import policy_label, policy_path
+from .config import load_policy, policy_label
 from .plan_parser import ResourceChange
 from .report import INFO, OK, WARN, Section, count
-from .rightsizing import load_policy
 
 
 
@@ -86,7 +85,7 @@ def check_tags(plan: Dict, changes: List[ResourceChange], policy: Dict[str, Any]
 
 
 def tagging_review(plan: Dict, changes: List[ResourceChange], policy: Optional[Dict[str, Any]] = None) -> Section:
-    policy = load_policy(policy_path("tagging")) if policy is None else policy
+    policy = load_policy("tagging") if policy is None else policy
     taggable = [c for c in changes if c.action in ("create", "update", "replace") and _taggable(c)]
     problems = check_tags(plan, changes, policy)
     required = ", ".join(f"`{t}`" for t in policy.get("required_tags", []))

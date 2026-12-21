@@ -9,14 +9,14 @@ from datetime import datetime, timezone
 from typing import Callable, Dict, List, Tuple
 
 from . import azure_devops
-from .cost import cost_review
+from .aws_cost import cost_review
+from .aws_quotas import quota_review
+from .aws_rightsizing import rightsizing_review
 from .diagram import diagram_review
 from .existing import existing_review
 from .github_comment import upsert_comment
 from .plan_parser import ResourceChange, azure_locations, azure_only, load_plan, plan_region, resource_changes
-from .quotas import quota_review
 from .report import WARN, Section, assemble, overall
-from .rightsizing import rightsizing_review
 from .security import security_review
 from .tagging import tagging_review
 

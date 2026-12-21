@@ -45,6 +45,14 @@ def policy_path(name: str) -> Path:
     return local if local.exists() else BUNDLED_POLICIES / f"{name}.yaml"
 
 
+def load_policy(name: str) -> Dict[str, Dict[str, Any]]:
+    """The rules of a policy, from the file policy_path() picks."""
+    import yaml
+
+    with open(policy_path(name), encoding="utf-8") as f:
+        return yaml.safe_load(f) or {}
+
+
 def policy_label(name: str) -> str:
     """How a section footer names the policy it used."""
     path = policy_path(name)
