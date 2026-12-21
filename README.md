@@ -235,7 +235,7 @@ TF_DIR=. provisionguard --plan plan.json --dry-run
 | Problem | Fix |
 |---|---|
 | "Not authorized to perform sts:AssumeRoleWithWebIdentity" | The trust policy's `sub` doesn't match. Check the numeric IDs; if your repository's token has none, use `repo:<OWNER>/<REPO>:pull_request` |
-| No comment on a pull request | It changed nothing under `terraform-dir`, `policy/` or `provisionguard.yaml`. Set `skip-unchanged: false` to review every pull request |
+| No comment on a pull request | It changed nothing under `terraform-dir`, `policy/` or `provisionguard.yaml`; the run's summary page says so. Set `skip-unchanged: false` to review every pull request |
 | "Nothing existing affected", although resources exist | The plan can't read your state; see [Terraform state](#terraform-state) |
 | The role or bucket disappears | If your AWS account deletes untagged resources, add the tag it exempts to the identity provider, the role and the bucket |
 

@@ -40,6 +40,19 @@ def changed_files(repo: str, pr_number: int, token: str) -> List[str]:
     return files
 
 
+def write_skip_summary(paths: List[str]) -> None:
+    """Say on the run's summary page why there is no review, so a green check without a comment isn't a puzzle."""
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not summary:
+        return
+    watched = "\n".join(f"- `{p}`" for p in paths)
+    with open(summary, "a", encoding="utf-8") as f:
+        f.write("### ⏭️ ProvisionGuard: review skipped\n\n"
+                "This pull request changes nothing ProvisionGuard reviews, so there is no comment on it. "
+                f"It reviews changes to:\n\n{watched}\n\n"
+                "To review every pull request, set `skip-unchanged: false`.\n")
+
+
 def should_review() -> bool:
     if os.environ.get("PROVISIONGUARD_SKIP_UNCHANGED", "true").lower() == "false":
         return True
@@ -54,8 +67,8 @@ def should_review() -> bool:
     paths = relevant_paths()
     if is_relevant(files, paths):
         return True
-    watched = ", ".join(p or "(whole repository)" for p in paths)
-    print(f"No changes under {watched}; skipping the review.", file=sys.stderr)
+    print(f"No changes under {', '.join(paths)}; skipping the review.", file=sys.stderr)
+    write_skip_summary(paths)
     return False
 
 

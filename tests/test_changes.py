@@ -1,5 +1,7 @@
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from provisionguard import changes
@@ -44,6 +46,20 @@ class ShouldReviewTest(unittest.TestCase):
         with mock.patch.dict(os.environ, env, clear=True), api([{"filename": "docs/guide.md"}]), \
                 mock.patch("sys.stderr"):
             self.assertFalse(should_review())
+
+    def test_summary_page_says_why_it_was_skipped(self):
+        with tempfile.TemporaryDirectory() as folder:
+            summary = Path(folder) / "summary.md"
+            env = dict(PR_ENV, TF_DIR="terraform", GITHUB_STEP_SUMMARY=str(summary))
+            with mock.patch.dict(os.environ, env, clear=True), mock.patch("sys.stderr"):
+                with api([{"filename": "terraform/vpc.tf"}]):
+                    self.assertTrue(should_review())
+                self.assertFalse(summary.exists())  # a review posts its own comment, nothing to explain
+                with api([{"filename": "docs/guide.md"}]):
+                    self.assertFalse(should_review())
+            text = summary.read_text(encoding="utf-8")
+        self.assertIn("review skipped", text)
+        self.assertIn("- `terraform/`", text)
 
     def test_rename_out_of_the_folder_counts(self):
         env = dict(PR_ENV, TF_DIR="terraform")
