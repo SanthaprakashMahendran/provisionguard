@@ -7,6 +7,7 @@ Reviews pull requests in Azure Repos with Azure Pipelines, for Terraform that bu
 | 🔒 Security | Yes: Checkov, Trivy or both, ranked by built-in rules. Assessed by Claude only if you turn that on |
 | 💥 Existing infrastructure | Updates, replacements and deletions, with what depends on them. Not yet: names already taken |
 | 🏷️ Tagging | Yes |
+| 📐 Design | Yes: allowed regions, naming and required settings (e.g. geo-redundant backup), from `policy/design.yaml`. See [`examples/design.yaml`](../examples/design.yaml) |
 | 📊 Quotas, 📏 Right-sizing, 💰 Cost | Not yet, so they are left out of the review |
 | 🗺️ Architecture | Not in Azure DevOps comments |
 

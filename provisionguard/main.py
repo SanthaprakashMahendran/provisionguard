@@ -6,12 +6,13 @@ import os
 import sys
 from collections import Counter
 from datetime import datetime, timezone
-from typing import Callable, Dict, List, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from . import azure_devops
 from .aws_cost import cost_review
 from .aws_quotas import quota_review
 from .aws_rightsizing import rightsizing_review
+from .design import design_review
 from .diagram import diagram_review
 from .existing import existing_review
 from .github_comment import upsert_comment
@@ -44,12 +45,13 @@ def plan_details_review(plan: Dict, changes: List[ResourceChange]) -> Section:
 
 
 # Blockers first, then policy, then cost, then the picture and the raw plan.
-REVIEWS: List[Tuple[str, Callable[[Dict, List[ResourceChange]], Section]]] = [
+REVIEWS: List[Tuple[str, Callable[[Dict, List[ResourceChange]], Optional[Section]]]] = [
     ("🔒 Security", security_review),
     ("💥 Existing infrastructure", existing_review),
     ("📊 Service quotas", quota_review),
     ("📏 Right-sizing", rightsizing_review),
     ("🏷️ Tagging", tagging_review),
+    ("📐 Design", design_review),
     ("💰 Cost", cost_review),
     ("🗺️ Architecture", diagram_review),
     ("📋 Plan details", plan_details_review),
@@ -73,7 +75,9 @@ def build_review(plan: Dict) -> Tuple[str, str]:
         if review in skipped:
             continue
         try:
-            sections.append(review(plan, changes))
+            section = review(plan, changes)
+            if section is not None:  # a check with nothing to check against leaves no section
+                sections.append(section)
         except Exception as exc:  # One broken check shouldn't hide the rest of the review.
             print(f"::warning::{review.__name__} failed: {exc!r}", file=sys.stderr)
             sections.append(Section(title, f"⚠️ This check failed: {exc}", WARN, score="⚠️ check failed",
