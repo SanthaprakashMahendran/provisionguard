@@ -9,7 +9,7 @@ Reviews pull requests in Azure Repos with Azure Pipelines, for Terraform that bu
 | 🏷️ Tagging | Yes |
 | 📐 Design | Yes: allowed regions, naming and required settings (e.g. geo-redundant backup), from `policy/design.yaml`. See [`examples/design.yaml`](../examples/design.yaml) |
 | 📊 Quotas, 📏 Right-sizing, 💰 Cost | Not yet, so they are left out of the review |
-| 🗺️ Architecture | Not in Azure DevOps comments |
+| 🗺️ Architecture | Yes: resource groups, networks, subnets, peering, NSGs and the other resources, drawn from the plan as a picture attached to the pull request. Drawn by Claude instead if you turn that on |
 
 ## Setup
 
@@ -34,7 +34,7 @@ Copy [`azure-pipelines.yml`](../examples/azure-pipelines.yml) to the root of you
 
 ### 4. Let it comment
 
-*Project settings* → *Repositories* → your repository → *Security* → `<Project> Build Service (<Organization>)` → *Contribute to pull requests*: **Allow**.
+*Project settings* → *Repositories* → your repository → *Security* → `<Project> Build Service (<Organization>)` → *Contribute to pull requests*: **Allow**. This also lets it attach the diagram picture.
 
 ### 5. Run it on pull requests
 

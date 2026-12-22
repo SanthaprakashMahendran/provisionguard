@@ -63,6 +63,18 @@ def upsert_comment(pr_id: int, body: str, token: str) -> str:
     return f"{_repository_url()}/pullrequest/{pr_id}"
 
 
+def upload_attachment(pr_id: int, file_name: str, data: bytes, token: str) -> str:
+    """Attach a file to the pull request, as pasting an image into a comment does; returns its URL."""
+    url = (f"{_project_url()}/_apis/git/repositories/{os.environ['BUILD_REPOSITORY_ID']}"
+           f"/pullRequests/{pr_id}/attachments/{quote(file_name)}?{API_VERSION}")
+    req = urllib.request.Request(url, data=data, method="POST")
+    req.add_header("Authorization", f"Bearer {token}")
+    req.add_header("Accept", "application/json")
+    req.add_header("Content-Type", "application/octet-stream")
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return json.load(resp)["url"]
+
+
 def _repository_url() -> str:
     return f"{_project_url()}/_git/{quote(os.environ['BUILD_REPOSITORY_NAME'])}"
 

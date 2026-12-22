@@ -47,7 +47,13 @@ steps:
       grep " $archive\$" "terraform_${TERRAFORM_VERSION}_SHA256SUMS" | sha256sum -c -
       mkdir -p tools && unzip -qo "$archive" terraform -d tools
       echo "##vso[task.prependpath]$(Agent.TempDirectory)/tools"
-    displayName: Install ProvisionGuard and Terraform
+      # Graphviz draws the architecture diagram as a picture (Azure DevOps doesn't show Mermaid in comments).
+      # Without it the review still runs, just without the diagram.
+      if ! command -v dot >/dev/null; then
+        { sudo -n apt-get update -qq && sudo -n apt-get install -y -qq graphviz >/dev/null; } \
+          || echo "##vso[task.logissue type=warning]Couldn't install Graphviz; the review will have no diagram."
+      fi
+    displayName: Install ProvisionGuard, Terraform and Graphviz
     env:
       TERRAFORM_VERSION: ${{ parameters.terraformVersion }}
 

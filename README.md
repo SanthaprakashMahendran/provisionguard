@@ -25,7 +25,7 @@ Every push to the pull request updates the same comment. ProvisionGuard only **r
 2. Your workflow calls this action. GitHub starts a temporary machine, checks out your code and downloads this action.
 3. If the pull request changes nothing under your Terraform folder, `policy/` or `provisionguard.yaml`, it stops there.
 4. Otherwise it logs in to AWS with a read-only role, runs `terraform plan`, runs the security scanners, and runs each check on the plan.
-5. Built-in rules rank the security findings. If you turn Claude on, it assesses them in the context of your code instead, and draws the diagram. The verdict is always decided by fixed rules.
+5. Built-in rules rank the security findings. If you turn Claude on, it assesses them in the context of your code instead, and draws the diagram (for Azure plans ProvisionGuard draws the diagram from the plan when Claude is off). The verdict is always decided by fixed rules.
 6. It posts the review as a comment. The machine is then deleted.
 
 Nothing is copied into your repository: the only thing you add is one workflow file.
@@ -46,7 +46,7 @@ provisionguard/
 │   ├── existing.py             Existing infrastructure section
 │   ├── tagging.py              Tagging section
 │   ├── design.py               Design section: regions, naming, required settings
-│   ├── diagram.py              Architecture section
+│   ├── diagram.py              Architecture section: checks the diagram against the plan, draws it
 │   ├── ai.py                   The only file that talks to the AI model
 │   ├── report.py               Builds the comment: verdict, scorecard, sections
 │   ├── github_comment.py       Creates or updates the comment on a GitHub pull request
@@ -56,6 +56,7 @@ provisionguard/
 │   ├── aws_pricing.py          Looks up AWS prices
 │   ├── aws_clients.py          Shared helpers for the read-only AWS calls
 │   ├── azure_devops.py         Creates or updates the comment on an Azure DevOps pull request
+│   ├── azure_diagram.py        Builds the Azure diagram from the plan, without AI
 │   └── policies/               Default right-sizing and tagging policies
 ├── tests/                      Unit tests, with sample plans and fake AWS responses
 ├── azure-pipelines/
