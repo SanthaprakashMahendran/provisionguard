@@ -112,44 +112,65 @@ def _matches(reference: str, changes: List[ResourceChange]) -> List[ResourceChan
 @dataclass
 class _Model:
     """A diagram checked against the plan: every box has a real resource behind it (or is external)."""
-    nodes: Dict[str, List[Tuple[str, str, str]]]  # group id ("" = top level) -> [(node id, label, status)]
+    nodes: Dict[str, List[Tuple[str, str, str, str]]]  # group id ("" = top level) -> [(node id, label, status, icon)]
     groups: Dict[str, Dict[str, Any]]
     group_ids: Dict[str, str]
-    edges: List[Tuple[str, str, str, bool]]  # (from node, to node, label, both ways)
+    edges: List[Tuple[str, str, str, bool]]  # (from, to, label, both ways); from and to are node or group ids
+
+
+GROUP_KINDS = {"region", "resource_group", "network"}
+
+
+def _status(references: List[str], changes: List[ResourceChange]) -> Optional[str]:
+    matched = [c for ref in references for c in _matches(ref, changes)]
+    if not matched:
+        return None
+    statuses = {STATUS_OF_ACTION.get(c.action, "unchanged") for c in matched}
+    return next(s for s in STATUS_ORDER if s in statuses)
+
+
+def _icon(name: Any) -> str:
+    """Only icons from the known set: the name ends up in a file path."""
+    return name if name in set(azure_diagram.ICONS.values()) else ""
 
 
 def _model(diagram: Dict[str, Any], changes: List[ResourceChange]) -> Optional[_Model]:
     node_ids: Dict[str, str] = {}
-    nodes: Dict[str, List[Tuple[str, str, str]]] = {}
-    groups = {g.get("id"): g for g in diagram.get("groups", []) if g.get("id")}
+    nodes: Dict[str, List[Tuple[str, str, str, str]]] = {}
+    groups: Dict[str, Dict[str, Any]] = {}
+    for g in diagram.get("groups", []):
+        if g.get("id"):
+            groups[g["id"]] = dict(g, kind=g.get("kind") if g.get("kind") in GROUP_KINDS else "",
+                                   icon=_icon(g.get("icon")),
+                                   status=_status(g.get("resources") or [], changes) or "")
     group_ids = {gid: f"g{i}" for i, gid in enumerate(groups, 1)}
     drawn = False
     for node in diagram.get("nodes", [])[:MAX_NODES]:
         if node.get("external"):
             status = "external"
         else:
-            matched = [c for ref in node.get("resources", []) for c in _matches(ref, changes)]
-            if not matched:
+            status = _status(node.get("resources", []), changes)
+            if not status:
                 continue  # a box with no real resource behind it is not drawn
-            statuses = {STATUS_OF_ACTION.get(c.action, "unchanged") for c in matched}
-            status = next(s for s in STATUS_ORDER if s in statuses)
             drawn = True
         nid = f"n{len(node_ids) + 1}"
         node_ids[node.get("id")] = nid
         parent = node.get("group") if node.get("group") in groups else ""
-        nodes.setdefault(parent, []).append((nid, _label(node.get("label", "")), status))
+        types = [c.type for ref in node.get("resources", []) for c in _matches(ref, changes)]
+        icon = _icon(node.get("icon")) or (azure_diagram.ICONS.get(types[0], "") if types else "")  # AI boxes too
+        nodes.setdefault(parent, []).append((nid, _label(node.get("label", "")), status, icon))
     if not drawn:
         return None
     edges = []
     for edge in diagram.get("edges", []):
-        a, b = node_ids.get(edge.get("from")), node_ids.get(edge.get("to"))
+        a, b = (node_ids.get(edge.get(end)) or group_ids.get(edge.get(end)) for end in ("from", "to"))
         if a and b:
             edges.append((a, b, _label(edge.get("label", ""), 30), bool(edge.get("both"))))
     return _Model(nodes, groups, group_ids, edges)
 
 
 def _nested(model: _Model, group_key: str, seen: frozenset = frozenset()) -> List[Tuple[str, Any]]:
-    """The tree of groups under group_key as ("node", (id, label, status)) and ("group", (gid, children))."""
+    """The tree of groups under group_key as ("node", (id, label, status, icon)) and ("group", (gid, children))."""
     out: List[Tuple[str, Any]] = [("node", n) for n in model.nodes.get(group_key, [])]
     for gid, group in model.groups.items():
         parent = group.get("parent") if group.get("parent") in model.groups else ""
@@ -160,19 +181,33 @@ def _nested(model: _Model, group_key: str, seen: frozenset = frozenset()) -> Lis
     return out
 
 
+def _first_nodes(tree: List[Tuple[str, Any]], model: _Model, into: Dict[str, str]) -> Optional[str]:
+    """For each drawn group (by its g-id), the first node inside it; returns the first node of the tree."""
+    first = None
+    for kind, item in tree:
+        found = item[0] if kind == "node" else _first_nodes(item[1], model, into)
+        if kind == "group" and found:
+            into[model.group_ids[item[0]]] = found
+        first = first or found
+    return first
+
+
 def render(diagram: Dict[str, Any], changes: List[ResourceChange]) -> Optional[str]:
     """Validated Mermaid for a diagram, or None when nothing valid is left."""
     model = _model(diagram, changes)
     if not model:
         return None
     classes: Dict[str, List[str]] = {s: [] for s in STATUS_ORDER + ["external"]}
+    tree = _nested(model, "")
+    drawn_groups: Dict[str, str] = {}
+    _first_nodes(tree, model, drawn_groups)
 
     def emit(tree: List[Tuple[str, Any]], depth: int) -> List[str]:
         pad = "  " * depth
         out = []
         for kind, item in tree:
             if kind == "node":
-                nid, label, status = item
+                nid, label, status, _ = item
                 out.append(pad + (f'{nid}(("{label}"))' if status == "external" else f'{nid}["{label}"]'))
                 classes[status].append(nid)
             else:
@@ -182,8 +217,10 @@ def render(diagram: Dict[str, Any], changes: List[ResourceChange]) -> Optional[s
         return out
 
     # Left-to-right with tight spacing keeps the diagram wide and short, so it fits the comment width.
-    lines = [LAYOUT, "flowchart LR", *emit(_nested(model, ""), 1)]
+    lines = [LAYOUT, "flowchart LR", *emit(tree, 1)]
     for a, b, label, both in model.edges:
+        if (a.startswith("g") and a not in drawn_groups) or (b.startswith("g") and b not in drawn_groups):
+            continue
         arrow = "<-->" if both else "-->"
         lines.append(f"  {a} {arrow}|{label}| {b}" if label else f"  {a} {arrow} {b}")
     lines.append(CLASS_DEFS)
@@ -191,14 +228,56 @@ def render(diagram: Dict[str, Any], changes: List[ResourceChange]) -> Optional[s
     return "\n".join(lines)
 
 
-DOT_STYLE = {  # fill, border: the same colours as the Mermaid classes
-    "create": ("#dafbe1", "#1a7f37"), "update": ("#fff8c5", "#9a6700"), "destroy": ("#ffebe9", "#cf222e"),
-    "unchanged": ("#f6f8fa", "#8c959f"), "external": ("#ffffff", "#8c959f"),
+STATUS_COLOUR = {"create": "#1a7f37", "update": "#bf8700", "destroy": "#cf222e", "unchanged": "#8c959f",
+                 "external": "#8c959f"}
+AZURE_BLUE = "#0078d4"
+GROUP_STYLE = {  # kind -> Graphviz cluster attributes
+    "region": 'style="rounded", color="#0078d4", penwidth=1.6, fontcolor="#0078d4", fontsize=13',
+    "resource_group": 'style="rounded,dashed", color="#8c959f", penwidth=1.2, fontcolor="#1f2328"',
+    "network": 'style="rounded,filled", fillcolor="#eef6fc", color="#0078d4", penwidth=1.2, fontcolor="#1f2328"',
+    "": 'style="rounded", color="#8c959f", fontcolor="#1f2328"',
 }
 
 
-def _dot_text(text: str) -> str:
-    return text.replace("\\", "").replace('"', "")
+def _html(text: str) -> str:
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def _icon_path(icon: str) -> str:
+    """Absolute path of an icon when the icons are installed (PROVISIONGUARD_ICONS), else empty."""
+    folder = os.environ.get("PROVISIONGUARD_ICONS", "")
+    path = os.path.join(folder, icon) if folder and icon else ""
+    return path if path and os.path.isfile(path) and not set(path) & set('"<>&') else ""
+
+
+def _dot_node(nid: str, label: str, status: str, icon: str) -> str:
+    """A card: the icon, then the kind in bold and the details below, with the border showing what changes."""
+    if status == "external":
+        return f'{nid} [label="{_html(label)}", shape=ellipse, style=dashed, color="#8c959f"];'
+    kind, *details = label.split(" · ")
+    rows = []
+    path = _icon_path(icon)
+    if path:
+        rows.append(f'<TR><TD FIXEDSIZE="TRUE" WIDTH="42" HEIGHT="42"><IMG SRC="{_html(path)}" SCALE="TRUE"/>'
+                    '</TD></TR>')
+    rows.append(f"<TR><TD><B>{_html(kind)}</B></TD></TR>")
+    rows += [f'<TR><TD><FONT POINT-SIZE="9" COLOR="#57606a">{_html(d)}</FONT></TD></TR>' for d in details]
+    colour, width = STATUS_COLOUR[status], 1 if status == "unchanged" else 2
+    return (f'{nid} [shape=plain, label=<<TABLE BORDER="{width}" COLOR="{colour}" BGCOLOR="white" STYLE="rounded" '
+            f'CELLBORDER="0" CELLSPACING="0" CELLPADDING="3">{"".join(rows)}</TABLE>>];')
+
+
+def _dot_group_label(group: Dict[str, Any]) -> str:
+    """The group's name in bold and its details after it, with its icon in front when there is one."""
+    parts = _label(group.get("label", ""), 90).split(" · ")
+    path = _icon_path(group.get("icon", ""))
+    if path and len(parts) > 1:
+        parts = parts[1:]  # the icon already says "Resource group" or "VNet"
+    text = f"<B>{_html(parts[0])}</B>" + "".join(f"  {_html(p)}" for p in parts[1:])
+    if not path:
+        return f"<{text}>"
+    return (f'<<TABLE BORDER="0" CELLSPACING="0" CELLPADDING="2"><TR><TD FIXEDSIZE="TRUE" WIDTH="20" HEIGHT="20">'
+            f'<IMG SRC="{_html(path)}" SCALE="TRUE"/></TD><TD>{text}</TD></TR></TABLE>>')
 
 
 def to_dot(diagram: Dict[str, Any], changes: List[ResourceChange]) -> Optional[str]:
@@ -206,36 +285,52 @@ def to_dot(diagram: Dict[str, Any], changes: List[ResourceChange]) -> Optional[s
     model = _model(diagram, changes)
     if not model:
         return None
+    tree = _nested(model, "")
+    anchors: Dict[str, str] = {}  # group g-id -> a node inside it, to attach lines that end at the group's box
+    _first_nodes(tree, model, anchors)
 
     def emit(tree: List[Tuple[str, Any]], depth: int) -> List[str]:
         pad = "  " * depth
         out = []
         for kind, item in tree:
             if kind == "node":
-                nid, label, status = item
-                fill, border = DOT_STYLE[status]
-                style = "dashed,rounded" if status == "external" else "filled,rounded"
-                out.append(f'{pad}{nid} [label="{_dot_text(label)}", fillcolor="{fill}", color="{border}", '
-                           f'style="{style}"];')
+                out.append(pad + _dot_node(*item))
             else:
                 gid, inner = item
-                label = _dot_text(_label(model.groups[gid].get("label", "")))
-                out += [f"{pad}subgraph cluster_{model.group_ids[gid]} {{", f'{pad}  label="{label}";',
+                group = model.groups[gid]
+                style = GROUP_STYLE[group["kind"]]
+                if group["kind"] == "network" and group.get("status") in ("create", "update", "destroy"):
+                    style = style.replace(f'color="{AZURE_BLUE}"', f'color="{STATUS_COLOUR[group["status"]]}"')
+                out += [f"{pad}subgraph cluster_{model.group_ids[gid]} {{",
+                        f"{pad}  graph [label={_dot_group_label(group)}, {style}, margin=14];",
                         *emit(inner, depth + 1), f"{pad}}}"]
         return out
 
-    lines = ["digraph architecture {", '  rankdir=LR; nodesep=0.3; ranksep=0.6; dpi=110; bgcolor="white";',
-             '  graph [fontname="Helvetica", fontsize=11, style="rounded", color="#8c959f", labeljust="l"];',
-             '  node [shape=box, fontname="Helvetica", fontsize=10, color="#8c959f"];',
-             '  edge [fontname="Helvetica", fontsize=9, color="#57606a"];',
-             *emit(_nested(model, ""), 1)]
+    lines = ["digraph architecture {",
+             '  rankdir=LR; compound=true; nodesep=0.45; ranksep=0.8; dpi=110; bgcolor="white"; pad=0.3;',
+             '  graph [fontname="Helvetica", fontsize=11, labeljust="l", labelloc="t"];',
+             '  node [fontname="Helvetica", fontsize=10];',
+             '  edge [fontname="Helvetica", fontsize=9, fontcolor="#57606a", color="#57606a", penwidth=1.2, '
+             'arrowsize=0.7];',
+             *emit(tree, 1)]
     for a, b, label, both in model.edges:
         attributes = [f'label="{_dot_text(label)}"'] if label else []
+        if a.startswith("g"):
+            attributes.append(f"ltail=cluster_{a}")
+        if b.startswith("g"):
+            attributes.append(f"lhead=cluster_{b}")
+        a, b = anchors.get(a, a), anchors.get(b, b)
+        if a.startswith("g") or b.startswith("g") or a == b:
+            continue  # a group that isn't drawn, or a line inside one box
         if both:
-            attributes.append("dir=both")
+            attributes += ["dir=both", f'color="{AZURE_BLUE}"', "penwidth=1.8"]
         lines.append(f"  {a} -> {b}" + (f" [{', '.join(attributes)}]" if attributes else "") + ";")
     lines.append("}")
     return "\n".join(lines)
+
+
+def _dot_text(text: str) -> str:
+    return text.replace("\\", "").replace('"', "")
 
 
 def to_png(dot: str) -> Optional[bytes]:

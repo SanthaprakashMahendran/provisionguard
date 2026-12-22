@@ -53,7 +53,17 @@ steps:
         { sudo -n apt-get update -qq && sudo -n apt-get install -y -qq graphviz >/dev/null; } \
           || echo "##vso[task.logissue type=warning]Couldn't install Graphviz; the review will have no diagram."
       fi
-    displayName: Install ProvisionGuard, Terraform and Graphviz
+      # Azure icons for the diagram, from the diagrams package (MIT licence), checked against its published hash.
+      # Without them the diagram is drawn without icons.
+      echo "diagrams==0.25.1 --hash=sha256:90698eaa74c027dfffd8306ba7f08ee543959205024050a6357f34eae9961345" \
+        > icons-requirement.txt
+      if python -m pip download --quiet --no-deps --only-binary=:all: --require-hashes -r icons-requirement.txt \
+          -d icons-download && unzip -qo icons-download/diagrams-*.whl 'resources/azure/*' -d icons; then
+        echo "##vso[task.setvariable variable=PROVISIONGUARD_ICONS]$(Agent.TempDirectory)/icons/resources/azure"
+      else
+        echo "##vso[task.logissue type=warning]Couldn't download the Azure icons; the diagram will have none."
+      fi
+    displayName: Install ProvisionGuard, Terraform and the diagram tools
     env:
       TERRAFORM_VERSION: ${{ parameters.terraformVersion }}
 

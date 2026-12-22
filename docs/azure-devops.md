@@ -9,7 +9,7 @@ Reviews pull requests in Azure Repos with Azure Pipelines, for Terraform that bu
 | 🏷️ Tagging | Yes |
 | 📐 Design | Yes: allowed regions, naming and required settings (e.g. geo-redundant backup), from `policy/design.yaml`. See [`examples/design.yaml`](../examples/design.yaml) |
 | 📊 Quotas, 📏 Right-sizing, 💰 Cost | Not yet, so they are left out of the review |
-| 🗺️ Architecture | Yes: resource groups, networks, subnets, peering, NSGs and the other resources, drawn from the plan as a picture attached to the pull request. Drawn by Claude instead if you turn that on |
+| 🗺️ Architecture | Yes: an Azure architecture picture drawn from the plan, attached to the pull request. Resource groups, each network with its subnets inside, peering, NSGs and the other resources, with Azure icons. Claude chooses what to show instead if you turn it on |
 
 ## Setup
 
