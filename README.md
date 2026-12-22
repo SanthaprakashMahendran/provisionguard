@@ -11,6 +11,7 @@ The comment starts with a **verdict** (🔴 not ready, 🟡 review first, 🟢 l
 | 📊 Service quotas | Current account usage plus this change, against the AWS limits |
 | 📏 Right-sizing | Resources larger than their environment allows, with the monthly saving |
 | 🏷️ Tagging | Missing or invalid required tags, with suggested values |
+| 📐 Design | Regions, naming and required settings that differ from your approved design (only if you add a design policy) |
 | 💰 Cost | Estimated monthly cost per resource, from AWS list prices |
 | 🗺️ Architecture | A diagram of what the change builds or modifies |
 
@@ -44,6 +45,7 @@ provisionguard/
 │   ├── security_rules.py       Ranks security findings without AI
 │   ├── existing.py             Existing infrastructure section
 │   ├── tagging.py              Tagging section
+│   ├── design.py               Design section: regions, naming, required settings
 │   ├── diagram.py              Architecture section
 │   ├── ai.py                   The only file that talks to the AI model
 │   ├── report.py               Builds the comment: verdict, scorecard, sections
@@ -62,6 +64,7 @@ provisionguard/
 │   └── azure-devops.md         Setup for Azure DevOps
 ├── examples/
 │   ├── aws-github-actions.yml  AWS on GitHub: workflow to copy into your repository
+│   ├── design.yaml             Sample design policy
 │   └── azure-pipelines.yml     Azure on Azure DevOps: pipeline to copy into your repository
 └── .github/workflows/
     └── test.yml                Runs the tests on every change to this repository
@@ -169,17 +172,18 @@ security:
 policies:                      # only if your policies aren't in policy/
   rightsizing: rules/sizes.yaml
   tagging: rules/tags.yaml
+  design: rules/design.yaml
 ```
 
 ### Policies
 
-Right-sizing and tagging follow two YAML files. ProvisionGuard uses the first it finds:
+Right-sizing, tagging and design each follow a YAML file. ProvisionGuard uses the first it finds:
 
 1. the paths under `policies:` in `provisionguard.yaml`
-2. `policy/rightsizing.yaml` and `policy/tagging.yaml` in your repository
+2. `policy/rightsizing.yaml`, `policy/tagging.yaml` and `policy/design.yaml` in your repository
 3. the defaults in [`provisionguard/policies/`](provisionguard/policies/); copy them as a starting point
 
-Right-sizing sets the largest allowed size per environment (taken from each resource's `environment` tag). Tagging lists the required tags and their allowed values.
+Right-sizing sets the largest allowed size per environment (taken from each resource's `environment` tag). Tagging lists the required tags and their allowed values. Design lists the allowed regions, a naming pattern per resource type and settings resources must have; it has no default, so the Design section only appears once you add one. Start from [`examples/design.yaml`](examples/design.yaml). A resource outside the allowed regions makes the verdict red; other differences make it yellow.
 
 ### Terraform state
 

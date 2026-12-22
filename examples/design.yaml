@@ -1,0 +1,20 @@
+# Sample design policy: copy it to policy/design.yaml in your Terraform repository and change the values.
+# ProvisionGuard checks every pull request against it. The values below are examples only.
+
+regions:
+  allowed: [uksouth, ukwest] # Azure: each resource's location. AWS: the region of the plan
+
+naming: # per resource type; the pattern (a regular expression) must match the whole name
+  azurerm_resource_group:
+    pattern: "rg-[a-z0-9-]+-(dev|test|prod)-(uksouth|ukwest)"
+    example: rg-payments-prod-uksouth # shown in the review instead of the pattern
+  azurerm_virtual_network: "vnet-[a-z0-9-]+-(dev|test|prod)-(uksouth|ukwest)"
+  azurerm_key_vault:
+    pattern: "kv-[a-z0-9]+-(uks|ukw)-[0-9]{3}"
+    example: kv-payments-uks-001
+
+settings: # attribute values a resource type must have: one value, or a list of allowed values
+  azurerm_recovery_services_vault:
+    storage_mode_type: GeoRedundant # backups copied to the paired region
+  azurerm_storage_account:
+    account_replication_type: [GRS, RAGRS, GZRS, RAGZRS]
