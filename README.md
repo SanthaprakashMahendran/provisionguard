@@ -123,7 +123,7 @@ jobs:
   review:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: SanthaprakashMahendran/provisionguard@v1
         with:
           terraform-dir: infra # your Terraform folder
@@ -208,7 +208,7 @@ Without state, every resource looks new, and the existing-infrastructure section
 | You write | You get |
 |---|---|
 | `@v1` | The latest 1.x release; fixes arrive automatically |
-| `@v1.0.0` | Exactly that release, until you change it |
+| `@v1.1.0` | Exactly that release, until you change it |
 
 Changes that could break existing workflows get a new major version (`v2`).
 

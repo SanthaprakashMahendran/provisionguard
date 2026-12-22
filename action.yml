@@ -73,7 +73,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-python@v5
+    - uses: actions/setup-python@v6
       with:
         python-version: "3.12"
 
@@ -96,13 +96,13 @@ runs:
       run: echo "relevant=$(python -m provisionguard.changes)" >> "$GITHUB_OUTPUT"
 
     - if: steps.changes.outputs.relevant == 'true'
-      uses: hashicorp/setup-terraform@v3
+      uses: hashicorp/setup-terraform@v4
       with:
         terraform_version: ${{ inputs.terraform-version }}
         terraform_wrapper: false # the wrapper's output would corrupt plan.json
 
     - if: steps.changes.outputs.relevant == 'true' && inputs.aws-role-arn != ''
-      uses: aws-actions/configure-aws-credentials@v4
+      uses: aws-actions/configure-aws-credentials@v6
       with:
         role-to-assume: ${{ inputs.aws-role-arn }}
         aws-region: ${{ inputs.aws-region }}
@@ -183,7 +183,7 @@ runs:
       run: npm install --global @anthropic-ai/claude-code@2
 
     - if: steps.changes.outputs.relevant == 'true' && inputs.upload-review-inputs == 'true'
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v6
       with:
         name: provisionguard-review-inputs
         path: ${{ runner.temp }}/provisionguard/
