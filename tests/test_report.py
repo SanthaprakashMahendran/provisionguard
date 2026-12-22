@@ -61,8 +61,9 @@ class StatusTest(unittest.TestCase):
             section = security_review({}, [], path, assess=lambda *a: test_security.ASSESSMENT)
             self.assertEqual((section.status, section.score), (FAIL, "🔴 1 high · 🟡 1 low"))
             self.assertEqual(section.reasons, ["1 high-risk security issue"])
-            unassessed = security_review({}, [], path, assess=lambda *a: None)
-            self.assertEqual((unassessed.status, unassessed.score), (WARN, "⚠️ 3 findings, not assessed"))
+            by_rules = security_review({}, [], path, assess=lambda *a: None)  # AI off: the built-in rules rank
+            self.assertEqual((by_rules.status, by_rules.score), (FAIL, "🔴 1 high · 🟠 2 medium"))
+            self.assertEqual(by_rules.reasons, ["1 high-risk security issue"])
 
     def test_existing_infrastructure(self):
         section = existing_review(test_existing.PLAN_CONFIG, test_existing.demo_creates(), test_existing.aws())
