@@ -1,4 +1,4 @@
-"""Security findings from the chosen scanners (Checkov, Trivy, KICS), assessed in context by an AI model."""
+"""Security findings from the chosen scanners (Checkov, Trivy, KICS), ranked by an AI model or by built-in rules."""
 from __future__ import annotations
 
 import os
@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import ai, azure_devops
+from . import ai, azure_devops, security_rules
 from .config import policy_path, selected_scanners, terraform_dir
 from .plan_parser import ResourceChange
 from .report import FAIL, OK, WARN, Section, count
@@ -150,7 +150,8 @@ def render_assessment(assessment: Dict[str, Any], findings: List[SecurityFinding
     """Risks that need action stay open; low priority, not applicable and coverage notes are folded or one line."""
     risks = assessment.get("risks", [])
     not_applicable = assessment.get("not_applicable", [])
-    parts = [f"🤖 {assessment.get('summary', '').strip()}"]
+    summary = assessment.get("summary", "").strip()
+    parts = [f"🤖 {summary}"] if summary else []
 
     tool_of = {f.check_id: f.tool for f in findings}
     several_tools = len(set(tool_of.values())) > 1
@@ -252,20 +253,15 @@ def security_review(
 
     assessment = (assess or ai.ask_json)(SYSTEM_PROMPT, build_prompt(findings, read_code(), _read_policy()),
                                          ASSESSMENT_SCHEMA)
+    by_ai = bool(assessment)
+    if not by_ai:  # AI off or unavailable: the built-in rules rank the findings instead
+        assessment = security_rules.rank(findings)
     if len(reports) == 1 and reports[0].tool == "Checkov":
         failed = f"⚠️ **{count(len(findings), 'failed check')}**"
     else:
         failed = f"⚠️ **{count(len(findings), 'finding')}** from {tools}"
-    if assessment:
-        parts.append(f"{failed}{passed_text}{_attention(assessment)}  \n{LEGEND}")
-        parts += render_assessment(assessment, findings)
-    else:
-        # Without the AI, a per-resource count is the most useful overview.
-        by_resource = Counter(f.resource for f in findings)
-        rows = "\n".join(f"| `{resource}` | {n} |" for resource, n in by_resource.most_common())
-        parts.append(f"{failed} on {count(len(by_resource), 'resource')}{passed_text}")
-        parts.append(f"| Resource | Findings |\n|---|---:|\n{rows}" if len(reports) > 1
-                     else f"| Resource | Failed checks |\n|---|---:|\n{rows}")
+    parts.append(f"{failed}{passed_text}{_attention(assessment)}  \n{LEGEND}")
+    parts += render_assessment(assessment, findings)
     if missing:
         parts.append(not_run)
 
@@ -278,14 +274,11 @@ def security_review(
                                  f"| Resource | Check | Location |\n|---|---|---|\n{rows}"))
 
     footer = [f"{r.tool} {r.version}".strip() for r in reports]
-    if assessment:
-        footer.append("assessment by Claude, verify before acting")
+    footer.append("assessment by Claude, verify before acting" if by_ai
+                  else "ranked by ProvisionGuard's built-in rules, by check title; read the code before acting")
     parts.append(f"<sub>{' · '.join(footer)}</sub>")
     body = "\n\n".join(parts)
 
-    if not assessment:
-        return Section(title, body, WARN, score=f"⚠️ {len(findings)} findings, not assessed",
-                       reasons=[f"{len(findings)} security findings to review by hand"])
     levels = Counter(r.get("level") for r in assessment.get("risks", []))
     score = " · ".join(f"{LEVEL_ICONS[l]} {levels[l]} {l}" for l in ("high", "medium", "low") if levels[l])
     if levels["high"]:

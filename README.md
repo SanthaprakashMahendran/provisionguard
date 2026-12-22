@@ -6,7 +6,7 @@ The comment starts with a **verdict** (🔴 not ready, 🟡 review first, 🟢 l
 
 | Check | What it tells you |
 |---|---|
-| 🔒 Security | Findings from Checkov, Trivy and/or KICS, ranked high/medium/low and explained in plain English by Claude |
+| 🔒 Security | Findings from Checkov, Trivy and/or KICS, grouped and ranked high/medium/low by built-in rules, or assessed in context by Claude if you turn it on |
 | 💥 Existing infrastructure | Names already taken in AWS, and changes that would update, replace or delete existing resources, with what depends on them |
 | 📊 Service quotas | Current account usage plus this change, against the AWS limits |
 | 📏 Right-sizing | Resources larger than their environment allows, with the monthly saving |
@@ -24,7 +24,7 @@ Every push to the pull request updates the same comment. ProvisionGuard only **r
 2. Your workflow calls this action. GitHub starts a temporary machine, checks out your code and downloads this action.
 3. If the pull request changes nothing under your Terraform folder, `policy/` or `provisionguard.yaml`, it stops there.
 4. Otherwise it logs in to AWS with a read-only role, runs `terraform plan`, runs the security scanners, and runs each check on the plan.
-5. Claude (optional) explains the security findings and draws the diagram; the verdict is always rule-based.
+5. Built-in rules rank the security findings. If you turn Claude on, it assesses them in the context of your code instead, and draws the diagram. The verdict is always decided by fixed rules.
 6. It posts the review as a comment. The machine is then deleted.
 
 Nothing is copied into your repository: the only thing you add is one workflow file.
@@ -41,6 +41,7 @@ provisionguard/
 │   ├── config.py               Reads provisionguard.yaml and the policies
 │   ├── plan_parser.py          Reads the terraform plan
 │   ├── security.py             Security section (with scanners.py, which reads each scanner's output)
+│   ├── security_rules.py       Ranks security findings without AI
 │   ├── existing.py             Existing infrastructure section
 │   ├── tagging.py              Tagging section
 │   ├── diagram.py              Architecture section

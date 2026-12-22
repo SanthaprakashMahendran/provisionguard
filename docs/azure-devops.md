@@ -4,7 +4,7 @@ Reviews pull requests in Azure Repos with Azure Pipelines, for Terraform that bu
 
 | Check | On Azure plans |
 |---|---|
-| 🔒 Security | Yes: Checkov, Trivy or both. Assessed by Claude only if you turn that on |
+| 🔒 Security | Yes: Checkov, Trivy or both, ranked by built-in rules. Assessed by Claude only if you turn that on |
 | 💥 Existing infrastructure | Updates, replacements and deletions, with what depends on them. Not yet: names already taken |
 | 🏷️ Tagging | Yes |
 | 📊 Quotas, 📏 Right-sizing, 💰 Cost | Not yet, so they are left out of the review |
@@ -58,7 +58,7 @@ Set these under `parameters:` in your pipeline.
 | `failOn` | `never` | Fail the check on `caution` (red) or `warning` (yellow or red) |
 | `useClaude` | `false` | Sends the Terraform code and findings to Claude for an assessment. Needs the secret pipeline variable `CLAUDE_CODE_OAUTH_TOKEN` |
 
-Without `useClaude`, security findings are listed but not ranked, so on their own they make the verdict yellow, never red.
+Without `useClaude`, built-in rules rank the security findings by their check titles: 🔴 high for things exposed now (open to the internet, public data, secrets in code, administrator rights), 🟠 medium for data that could be exposed or lost, 🟡 low for good practice. A high finding makes the verdict red. Claude, when on, also uses the code and your policy, and can mark a finding as not applicable.
 
 ## Safety
 

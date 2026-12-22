@@ -53,8 +53,7 @@ class SecurityTest(unittest.TestCase):
         with mock.patch.dict(os.environ, env):
             text = security_section({}, [], self.write(REPORT))
         print("\n" + text)
-        self.assertIn("**3 failed checks** on 2 resources · 40 passed", text)
-        self.assertIn("| `aws_db_instance.main` | 2 |", text)
+        self.assertIn("**3 failed checks** · 40 passed · **1 high and 2 medium need attention**", text)
         self.assertIn("[security_groups.tf:1](https://github.com/owner/repo/blob/abc123/infra/security_groups.tf#L1-L22)",
                       text)
         self.assertIn("[Ensure no security groups allow ingress from 0.0.0.0:0 to port 22](https://docs.example/ckv24)",
@@ -127,12 +126,14 @@ class AssessmentTest(unittest.TestCase):
         text, _ = self.section(partial)
         self.assertIn("Not covered by the assessment, review manually: `CKV_AWS_16`", text)
 
-    def test_without_ai_the_plain_table_is_shown(self):
+    def test_without_ai_the_built_in_rules_rank(self):
         text, _ = self.section(None)
         self.assertNotIn("🤖", text)
-        self.assertNotIn("fix before merging", text)  # no legend without AI levels
-        self.assertIn("| `aws_db_instance.main` | 2 |", text)
-        self.assertIn("<sub>Checkov 3.2.0</sub>", text)
+        self.assertIn("**1 high and 2 medium need attention**", text)
+        self.assertIn("**🔴 High: Open to the internet**  \n`aws_security_group.bastion` · `CKV_AWS_24`", text)
+        self.assertIn("**🟠 Medium: Data not encrypted at rest**", text)
+        self.assertIn("<sub>Checkov 3.2.0 · ranked by ProvisionGuard's built-in rules", text)
+        self.assertNotIn("Not covered by the assessment", text)  # the rules place every finding
 
     def test_only_low_risks(self):
         only_low = dict(ASSESSMENT, risks=[ASSESSMENT["risks"][0]],
