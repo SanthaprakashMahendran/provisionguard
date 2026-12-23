@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "provisionguard"
-version = "1.1.0"
+version = "1.2.0"
 description = "Pre-merge review of Terraform pull requests: security, existing infrastructure, quotas, right-sizing, tagging, cost and an architecture diagram."
 readme = "README.md"
 requires-python = ">=3.9"
