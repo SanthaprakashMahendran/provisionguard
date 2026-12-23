@@ -142,6 +142,24 @@ def _ids(items: List[Dict[str, Any]]) -> set:
     return {check_id for item in items for check_id in item.get("check_ids", [])}
 
 
+def _known_ids(assessment: Dict[str, Any], findings: List[SecurityFinding]) -> Dict[str, Any]:
+    """The model sometimes decorates check IDs ("Trivy AZU-0013", "AZU-0013 (Trivy)"): map them back to the real IDs,
+    so findings it did cover aren't reported as left out."""
+    known = sorted({f.check_id for f in findings}, key=len, reverse=True)  # longest first: CKV_AZURE_10 before _1
+
+    def real(text: Any) -> str:
+        text = str(text).strip()
+        if text in known:
+            return text
+        return next((k for k in known if re.search(rf"(?<![\w-]){re.escape(k)}(?![\w-])", text)), text)
+
+    def fix(items: Any) -> List[Dict[str, Any]]:
+        return [dict(item, check_ids=list(dict.fromkeys(real(c) for c in item.get("check_ids") or [])))
+                for item in items or [] if isinstance(item, dict)]
+
+    return dict(assessment, risks=fix(assessment.get("risks")), not_applicable=fix(assessment.get("not_applicable")))
+
+
 def _folded(summary: str, body: str) -> str:
     return f"<details><summary>{summary}</summary>\n\n{body}\n\n</details>"
 
@@ -254,7 +272,9 @@ def security_review(
     assessment = (assess or ai.ask_json)(SYSTEM_PROMPT, build_prompt(findings, read_code(), _read_policy()),
                                          ASSESSMENT_SCHEMA)
     by_ai = bool(assessment)
-    if not by_ai:  # AI off or unavailable: the built-in rules rank the findings instead
+    if by_ai:
+        assessment = _known_ids(assessment, findings)
+    else:  # AI off or unavailable: the built-in rules rank the findings instead
         assessment = security_rules.rank(findings)
     if len(reports) == 1 and reports[0].tool == "Checkov":
         failed = f"⚠️ **{count(len(findings), 'failed check')}**"

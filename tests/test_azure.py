@@ -63,7 +63,7 @@ class ReviewTest(unittest.TestCase):
         self.assertNotIn("No name clashes", body)
         self.assertNotIn("AWS", body)
 
-    def test_aws_only_checks_are_left_out(self):
+    def test_azure_versions_replace_the_aws_checks(self):
         fine = Section("🔒 Security", "fine", OK, "✅ fine")
         reviews = [("🔒 Security", lambda plan, changes: fine)]
         reviews += [r for r in main.REVIEWS if r[0] not in ("🔒 Security", "🏷️ Tagging")]  # these two read files
@@ -71,10 +71,12 @@ class ReviewTest(unittest.TestCase):
                                       "name": "a", "change": {"actions": ["create"], "after": {"location": "uksouth"}}}]}
         with mock.patch.object(main, "REVIEWS", reviews), mock.patch.dict(os.environ, {}, clear=True):
             text = main.build_report(plan)
-        for title in ("### 📊 Service quotas", "### 📏 Right-sizing", "### 💰 Cost"):
-            self.assertNotIn(title, text)
+        self.assertNotIn("### 📏 Right-sizing", text)  # no Azure version yet
+        self.assertNotIn("### 📊 Service quotas", text)  # the Azure version needs the pipeline's saved usage
+        self.assertIn("Azure pay-as-you-go list prices", text)  # the Azure cost check, not the AWS one
+        self.assertIn("`azurerm_key_vault` (per 10,000 operations)", text)
         self.assertIn("1 to create · uksouth", text)
-        self.assertIn("Service quotas, right-sizing and cost aren't checked for Azure yet", text)
+        self.assertIn("Right-sizing isn't checked for Azure yet", text)
         self.assertNotIn("check failed", text)
 
 

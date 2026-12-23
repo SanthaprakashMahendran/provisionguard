@@ -115,6 +115,25 @@ steps:
       SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)
       TF_IN_AUTOMATION: "true"
 
+  # Quotas, usage and VM sizes in the plan's regions, for the quota check. Reader can see them.
+  - task: AzureCLI@2
+    displayName: Read Azure quotas and VM sizes
+    continueOnError: true # without them the review still posts, saying it couldn't read them
+    inputs:
+      azureSubscription: ${{ parameters.serviceConnection }}
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: |
+        set -euo pipefail
+        out="$(Agent.TempDirectory)/provisionguard"
+        for region in $(python -m provisionguard.azure_quotas locations "$out/plan.json"); do
+          az vm list-usage --location "$region" --output json > "$out/usage-compute-$region.json"
+          az network list-usages --location "$region" --output json > "$out/usage-network-$region.json"
+          # --all includes sizes this subscription can't use, so the review can say why
+          az vm list-skus --location "$region" --resource-type virtualMachines --all --output json \
+            > "$out/skus-$region.json"
+        done
+
   # A scanner that fails is reported in the comment; the review still posts.
   - bash: |
       set -euo pipefail
@@ -178,6 +197,7 @@ steps:
       PROVISIONGUARD_SCANNERS: ${{ parameters.scanners }}
       CHECKOV_RESULTS: $(Agent.TempDirectory)/provisionguard/checkov.json
       TRIVY_RESULTS: $(Agent.TempDirectory)/provisionguard/trivy.json
+      AZURE_DATA_DIR: $(Agent.TempDirectory)/provisionguard
       PR_NUMBER: $(System.PullRequest.PullRequestId)
       HEAD_SHA: $(System.PullRequest.SourceCommitId)
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)

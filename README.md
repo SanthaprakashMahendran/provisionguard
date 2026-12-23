@@ -57,6 +57,8 @@ provisionguard/
 │   ├── aws_clients.py          Shared helpers for the read-only AWS calls
 │   ├── azure_devops.py         Creates or updates the comment on an Azure DevOps pull request
 │   ├── azure_diagram.py        Builds the Azure diagram from the plan, without AI
+│   ├── azure_cost.py           Azure cost section (with azure_pricing.py, which reads Azure's list prices)
+│   ├── azure_quotas.py         Azure quotas and VM size availability
 │   └── policies/               Default right-sizing and tagging policies
 ├── tests/                      Unit tests, with sample plans and fake AWS responses
 ├── azure-pipelines/

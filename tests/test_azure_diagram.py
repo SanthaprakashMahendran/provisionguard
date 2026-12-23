@@ -155,6 +155,11 @@ class AnnotateTest(unittest.TestCase):
         self.assertIn("Azure OpenAI (gpt-4.1-mini) added the summary and the outside connections", section.body)
         self.assertIn("subgraph", section.body)  # the plan's layout is kept
 
+    def test_long_summary_is_cut_at_a_word(self):
+        section, _ = self.review({"summary": "word " * 80, "external": [], "edges": []})
+        self.assertTrue(section.lead.endswith("word…"))
+        self.assertLess(len(section.lead), 330)
+
     def test_ai_off_or_failed(self):
         section, _ = self.review(None)
         self.assertEqual(section.lead, "")

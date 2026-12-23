@@ -267,6 +267,9 @@ GROUP_STYLE = {  # kind -> Graphviz cluster attributes
 }
 
 
+GRID_COLUMNS = 3
+
+
 def _html(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
@@ -316,10 +319,14 @@ def to_dot(diagram: Dict[str, Any], changes: List[ResourceChange]) -> Optional[s
     tree = _nested(model, "")
     anchors: Dict[str, str] = {}  # group g-id -> a node inside it, to attach lines that end at the group's box
     _first_nodes(tree, model, anchors)
+    linked = {anchors.get(end, end) for a, b, *_ in model.edges for end in (a, b)}
 
     def emit(tree: List[Tuple[str, Any]], depth: int) -> List[str]:
         pad = "  " * depth
         out = []
+        loose = [item[0] for kind, item in tree if kind == "node" and item[0] not in linked]
+        # Boxes without lines would otherwise sit in one long row: wrap them into rows of GRID_COLUMNS.
+        out += [f"{pad}{a} -> {b} [style=invis];" for a, b in zip(loose, loose[GRID_COLUMNS:])]
         for kind, item in tree:
             if kind == "node":
                 out.append(pad + _dot_node(*item))
@@ -335,7 +342,7 @@ def to_dot(diagram: Dict[str, Any], changes: List[ResourceChange]) -> Optional[s
         return out
 
     lines = ["digraph architecture {",
-             '  rankdir=LR; compound=true; nodesep=0.45; ranksep=0.8; dpi=110; bgcolor="white"; pad=0.3;',
+             '  rankdir=TB; compound=true; nodesep=0.35; ranksep=0.7; dpi=110; bgcolor="white"; pad=0.3;',
              '  graph [fontname="Helvetica", fontsize=11, labeljust="l", labelloc="t"];',
              '  node [fontname="Helvetica", fontsize=10];',
              '  edge [fontname="Helvetica", fontsize=9, fontcolor="#57606a", color="#57606a", penwidth=1.2, '
@@ -469,7 +476,9 @@ def diagram_review(
         if not mermaid:
             return Section(title, "")
         picture = f"```mermaid\n{mermaid}\n```"
-    summary = " ".join(str(diagram.get("summary", "")).split())[:300]
+    summary = " ".join(str(diagram.get("summary", "")).split())
+    if len(summary) > 300:  # cut at a word, not in the middle of one
+        summary = summary[:300].rsplit(" ", 1)[0].rstrip(",;:") + "…"
     body = (
         f"<details open><summary>Diagram · {LEGEND}</summary>\n\n{picture}\n\n</details>\n\n"
         f"<sub>{source}</sub>"
