@@ -17,3 +17,7 @@ steps:
     parameters:
       serviceConnection: provisionguard-reader
       terraformDir: infra
+      # AI is off unless you choose it here. For a model in your own Azure OpenAI / AI Foundry resource:
+      # ai: azure-openai
+      # aiEndpoint: https://my-ai.openai.azure.com
+      # aiModel: gpt-4.1-mini # the deployment name

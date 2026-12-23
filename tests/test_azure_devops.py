@@ -66,11 +66,42 @@ class RenderingTest(unittest.TestCase):
                              "infra%20repo?path=/infra/network.tf&version=GCabc123&_a=contents"
                              "&line=3&lineEnd=9&lineStartColumn=1&lineEndColumn=1)")
 
-    def test_no_diagram(self):
-        ask = mock.Mock()
-        changes = [resource(f"azurerm_subnet.s{i}") for i in range(12)]
-        self.assertEqual(diagram_review({}, changes, ask).body, "")
-        ask.assert_not_called()
+    def review_diagram(self, png=b"png", upload=None, **env):
+        """The Architecture section on Azure DevOps for a small network change, with Claude off."""
+        changes = [resource("azurerm_virtual_network.hub", {"name": "vnet-hub", "address_space": ["10.0.0.0/16"]}),
+                   resource("azurerm_subnet.app", {"name": "snet-app", "virtual_network_name": "vnet-hub"})]
+        upload = upload or mock.Mock(return_value="https://dev.azure.com/attachments/diagram.png")
+        with mock.patch.dict(os.environ, env), mock.patch("provisionguard.diagram.to_png", return_value=png), \
+                mock.patch.object(azure_devops, "upload_attachment", upload), mock.patch("sys.stderr"):
+            return diagram_review({}, changes, lambda *_: None), upload
+
+    def test_diagram_is_attached_as_a_picture(self):
+        section, upload = self.review_diagram(PR_NUMBER="7", SYSTEM_ACCESSTOKEN="token", HEAD_SHA="abcdef123456")
+        self.assertIn("![Architecture diagram](https://dev.azure.com/attachments/diagram.png)", section.body)
+        self.assertNotIn("mermaid", section.body)
+        self.assertIn("Drawn by ProvisionGuard from the plan", section.body)
+        pr_id, name, data, token = upload.call_args.args
+        self.assertEqual((pr_id, data, token), (7, b"png", "token"))
+        self.assertRegex(name, r"^provisionguard-diagram-abcdef12-\d+\.png$")
+
+    def test_no_picture_no_section(self):
+        for png, upload, env in ((b"png", None, {"PR_NUMBER": "$(System.PullRequest.PullRequestId)"}),  # not a PR
+                                 (None, None, {"PR_NUMBER": "7", "SYSTEM_ACCESSTOKEN": "t"}),  # no Graphviz
+                                 (b"png", mock.Mock(side_effect=OSError("403")),
+                                  {"PR_NUMBER": "7", "SYSTEM_ACCESSTOKEN": "t"})):  # upload refused
+            self.assertEqual(self.review_diagram(png, upload, **env)[0].body, "")
+
+    def test_attachment_upload(self):
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.return_value = b'{"url": "https://dev.azure.com/a/b.png"}'
+        with mock.patch("urllib.request.urlopen", return_value=response) as urlopen:
+            url = azure_devops.upload_attachment(7, "a b.png", b"\x89PNG", "token")
+        request = urlopen.call_args.args[0]
+        self.assertEqual(url, "https://dev.azure.com/a/b.png")
+        self.assertEqual(request.full_url, "https://dev.azure.com/my-org/Landing%20Zone/_apis/git/repositories/"
+                                           "repo-id/pullRequests/7/attachments/a%20b.png?api-version=7.1")
+        self.assertEqual((request.method, request.data), ("POST", b"\x89PNG"))
+        self.assertEqual(request.get_header("Content-type"), "application/octet-stream")
 
 
 class MainTest(unittest.TestCase):

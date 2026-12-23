@@ -70,5 +70,5 @@ def assemble(sections: List[Section], commit: Optional[str], updated: str) -> st
         if section.body:
             parts += ["---", section.markdown()]  # a full-width line before each section
     parts += ["---", "<sub>ProvisionGuard reviews terraform plan output. Costs are list-price estimates; "
-                     "parts marked as written by Claude can be wrong.</sub>"]
+                     "parts written by AI can be wrong.</sub>"]
     return "\n\n".join(parts)

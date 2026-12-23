@@ -64,5 +64,68 @@ class AskJsonTest(unittest.TestCase):
         run.assert_not_called()
 
 
+
+AZURE = {"AI_PROVIDER": "azure-openai", "AZURE_OPENAI_ENDPOINT": "https://my-ai.openai.azure.com/",
+         "AI_MODEL": "gpt-4.1-mini", "AZURE_OPENAI_TOKEN": "entra-token"}
+DIAGRAM_LIKE = {"type": "object", "properties": {
+    "summary": {"type": "string"},
+    "nodes": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}},
+                                         "required": ["id"]}}},
+    "required": ["summary"]}
+
+
+def reply(content, finish="stop", refusal=None):
+    response = mock.MagicMock()
+    body = {"choices": [{"finish_reason": finish, "message": {"content": content, "refusal": refusal}}]}
+    response.__enter__.return_value.read.return_value = json.dumps(body).encode()
+    return response
+
+
+class AzureOpenAITest(unittest.TestCase):
+    def ask(self, response=None, env=AZURE, error=None):
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch("sys.stderr"), \
+                mock.patch("urllib.request.urlopen", return_value=response, side_effect=error) as urlopen:
+            return ai.ask_json("system", "prompt", DIAGRAM_LIKE), urlopen
+
+    def test_request(self):
+        result, urlopen = self.ask(reply('{"summary": "hub and spoke", "nodes": []}'))
+        self.assertEqual(result, {"summary": "hub and spoke", "nodes": []})
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, "https://my-ai.openai.azure.com/openai/v1/chat/completions")
+        self.assertEqual(request.get_header("Authorization"), "Bearer entra-token")
+        body = json.loads(request.data)
+        self.assertEqual(body["model"], "gpt-4.1-mini")
+        self.assertEqual([m["role"] for m in body["messages"]], ["system", "user"])
+        schema = body["response_format"]["json_schema"]
+        self.assertTrue(schema["strict"])
+        self.assertFalse(schema["schema"]["additionalProperties"])
+        self.assertEqual(schema["schema"]["required"], ["summary", "nodes"])
+        self.assertFalse(schema["schema"]["properties"]["nodes"]["items"]["additionalProperties"])
+        self.assertNotIn("additionalProperties", DIAGRAM_LIKE)  # the checks' own schema is left alone
+
+    def test_failures_return_none(self):
+        error = ai.urllib.error.HTTPError("u", 403, "Forbidden", {}, mock.MagicMock(read=lambda: b"no access"))
+        for response, env, err in ((reply("{}", finish="length"), AZURE, None),
+                                   (reply(None, refusal="no"), AZURE, None),
+                                   (reply("not json"), AZURE, None),
+                                   (None, AZURE, error),
+                                   (None, dict(AZURE, AZURE_OPENAI_TOKEN=""), None),
+                                   (None, dict(AZURE, AZURE_OPENAI_TOKEN="$(AZURE_OPENAI_TOKEN)"), None),
+                                   (None, dict(AZURE, AZURE_OPENAI_ENDPOINT="http://plain"), None)):
+            self.assertIsNone(self.ask(response, env, err)[0])
+
+    def test_endpoint_pasted_from_the_portal(self):
+        env = dict(AZURE, AZURE_OPENAI_ENDPOINT="https://my-ai.services.ai.azure.com/openai/v1/responses")
+        _, urlopen = self.ask(reply("{}"), env)
+        self.assertEqual(urlopen.call_args.args[0].full_url,
+                         "https://my-ai.services.ai.azure.com/openai/v1/chat/completions")
+
+    def test_names(self):
+        for env, expected in ((AZURE, "Azure OpenAI (gpt-4.1-mini)"), ({"AI_PROVIDER": "claude-code"}, "Claude"),
+                              ({}, "AI")):
+            with mock.patch.dict(os.environ, env, clear=True):
+                self.assertEqual(ai.name(), expected)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -134,7 +134,7 @@ class FallbackTest(unittest.TestCase):
                 section = security_review({}, [], assess=lambda *a: None, scanners=["trivy"])
         self.assertEqual((section.status, section.score), (FAIL, "🔴 1 high"))
         self.assertIn("ranked by ProvisionGuard's built-in rules", section.body)
-        self.assertNotIn("assessment by Claude", section.body)
+        self.assertNotIn("assessment by", section.body)
 
 
 if __name__ == "__main__":

@@ -22,7 +22,25 @@ parameters:
     type: string
     default: never
     values: [never, caution, warning]
-  - name: useClaude # sends the Terraform code and findings to Claude; needs the secret CLAUDE_CODE_OAUTH_TOKEN
+  # AI: off by default, and the review is complete without it (built-in rules rank the findings and draw the
+  # diagram). Turning it on sends the Terraform code and the findings to the model you choose:
+  #   azure-openai  a model deployed in your own Azure OpenAI / AI Foundry resource. Set aiEndpoint and aiModel;
+  #                 the pipeline signs in with aiServiceConnection (default: serviceConnection), so no key is stored.
+  #   claude        your Claude subscription; needs the secret pipeline variable CLAUDE_CODE_OAUTH_TOKEN
+  - name: ai
+    type: string
+    default: none
+    values: [none, azure-openai, claude]
+  - name: aiEndpoint # e.g. https://my-ai.openai.azure.com
+    type: string
+    default: ""
+  - name: aiModel # the deployment name, e.g. gpt-4.1-mini
+    type: string
+    default: ""
+  - name: aiServiceConnection # needs the "Cognitive Services OpenAI User" role on the AI resource
+    type: string
+    default: ""
+  - name: useClaude # older setting, same as ai: claude
     type: boolean
     default: false
 
@@ -47,7 +65,23 @@ steps:
       grep " $archive\$" "terraform_${TERRAFORM_VERSION}_SHA256SUMS" | sha256sum -c -
       mkdir -p tools && unzip -qo "$archive" terraform -d tools
       echo "##vso[task.prependpath]$(Agent.TempDirectory)/tools"
-    displayName: Install ProvisionGuard and Terraform
+      # Graphviz draws the architecture diagram as a picture (Azure DevOps doesn't show Mermaid in comments).
+      # Without it the review still runs, just without the diagram.
+      if ! command -v dot >/dev/null; then
+        { sudo -n apt-get update -qq && sudo -n apt-get install -y -qq graphviz >/dev/null; } \
+          || echo "##vso[task.logissue type=warning]Couldn't install Graphviz; the review will have no diagram."
+      fi
+      # Azure icons for the diagram, from the diagrams package (MIT licence), checked against its published hash.
+      # Without them the diagram is drawn without icons.
+      echo "diagrams==0.25.1 --hash=sha256:90698eaa74c027dfffd8306ba7f08ee543959205024050a6357f34eae9961345" \
+        > icons-requirement.txt
+      if python -m pip download --quiet --no-deps --only-binary=:all: --require-hashes -r icons-requirement.txt \
+          -d icons-download && unzip -qo icons-download/diagrams-*.whl 'resources/azure/*' -d icons; then
+        echo "##vso[task.setvariable variable=PROVISIONGUARD_ICONS]$(Agent.TempDirectory)/icons/resources/azure"
+      else
+        echo "##vso[task.logissue type=warning]Couldn't download the Azure icons; the diagram will have none."
+      fi
+    displayName: Install ProvisionGuard, Terraform and the diagram tools
     env:
       TERRAFORM_VERSION: ${{ parameters.terraformVersion }}
 
@@ -111,10 +145,25 @@ steps:
       PROVISIONGUARD_SCANNERS: ${{ parameters.scanners }}
       TRIVY_VERSION: 0.76.1
 
-  - ${{ if parameters.useClaude }}:
+  - ${{ if or(eq(parameters.ai, 'claude'), parameters.useClaude) }}:
       - bash: npm install --global @anthropic-ai/claude-code@2
         displayName: Install Claude Code
-        continueOnError: true # without it the review still posts, minus the AI assessment
+        continueOnError: true # without it the review still posts, using the built-in rules
+
+  # A short-lived Microsoft Entra token for Azure OpenAI, from the service connection: no key to store or rotate.
+  - ${{ if eq(parameters.ai, 'azure-openai') }}:
+      - task: AzureCLI@2
+        displayName: Sign in to Azure OpenAI
+        continueOnError: true # without it the review still posts, using the built-in rules
+        inputs:
+          azureSubscription: ${{ coalesce(parameters.aiServiceConnection, parameters.serviceConnection) }}
+          scriptType: bash
+          scriptLocation: inlineScript
+          inlineScript: |
+            set -euo pipefail
+            token="$(az account get-access-token --resource https://cognitiveservices.azure.com \
+              --query accessToken --output tsv)"
+            echo "##vso[task.setvariable variable=AZURE_OPENAI_TOKEN;issecret=true]$token"
 
   - bash: |
       set -euo pipefail
@@ -132,8 +181,14 @@ steps:
       PR_NUMBER: $(System.PullRequest.PullRequestId)
       HEAD_SHA: $(System.PullRequest.SourceCommitId)
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-      ${{ if parameters.useClaude }}:
+      ${{ if eq(parameters.ai, 'azure-openai') }}:
+        AI_PROVIDER: azure-openai
+        AZURE_OPENAI_ENDPOINT: ${{ parameters.aiEndpoint }}
+        AI_MODEL: ${{ parameters.aiModel }}
+        AZURE_OPENAI_TOKEN: $(AZURE_OPENAI_TOKEN)
+      ${{ elseif or(eq(parameters.ai, 'claude'), parameters.useClaude) }}:
         AI_PROVIDER: claude-code
+        AI_MODEL: ${{ parameters.aiModel }}
         CLAUDE_CODE_OAUTH_TOKEN: $(CLAUDE_CODE_OAUTH_TOKEN)
 
   - ${{ if ne(parameters.failOn, 'never') }}:

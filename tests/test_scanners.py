@@ -131,7 +131,7 @@ class MultiScannerReviewTest(ReaderTest):
         self.assertIn("`CKV_AWS_24` (Checkov), `AWS-0107` (Trivy)", section.body)
         self.assertIn("<details><summary>All 3 Checkov findings</summary>", section.body)
         self.assertIn("<details><summary>All 2 Trivy findings</summary>", section.body)
-        self.assertIn("<sub>Checkov 3.2.0 · Trivy 0.76.1 · assessment by Claude", section.body)
+        self.assertIn("<sub>Checkov 3.2.0 · Trivy 0.76.1 · assessment by AI", section.body)
         self.assertNotIn("Not covered by the assessment", section.body)  # every finding from both tools covered
 
     def test_a_scanner_that_did_not_run_is_reported(self):
