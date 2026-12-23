@@ -476,7 +476,9 @@ def diagram_review(
         if not mermaid:
             return Section(title, "")
         picture = f"```mermaid\n{mermaid}\n```"
-    summary = " ".join(str(diagram.get("summary", "")).split())[:300]
+    summary = " ".join(str(diagram.get("summary", "")).split())
+    if len(summary) > 300:  # cut at a word, not in the middle of one
+        summary = summary[:300].rsplit(" ", 1)[0].rstrip(",;:") + "…"
     body = (
         f"<details open><summary>Diagram · {LEGEND}</summary>\n\n{picture}\n\n</details>\n\n"
         f"<sub>{source}</sub>"
