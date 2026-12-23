@@ -53,6 +53,11 @@ class CheckTest(unittest.TestCase):
         [problem] = check_design(plan, changes, {"regions": {"allowed": ["eu-west-2"]}})
         self.assertEqual((problem.address, problem.found), ("provider `aws`", "`us-east-1`"))
 
+    def test_resources_without_a_region_are_not_aws(self):
+        """random_password, null_resource and the like have no region: an Azure plan using them isn't an AWS one."""
+        changes = good() + [ResourceChange("random_password.vm", "random_password", "vm", ["create"], None, {}, {})]
+        self.assertEqual(check_design({}, changes, POLICY), [])
+
     def test_naming_shows_the_example_when_there_is_one(self):
         changes = [azure("azurerm_network_security_group.servers", {"name": "nsg-servers", "location": "uksouth"}),
                    azure("azurerm_resource_group.x", {"name": "RG-Hub-uksouth", "location": "uksouth"})]

@@ -63,7 +63,7 @@ def check_design(plan: Dict, changes: List[ResourceChange], policy: Dict[str, An
     changed = [c for c in changes if c.action in ("create", "update", "replace")]
     expected_regions = ", ".join(f"`{r}`" for r in allowed)
 
-    aws = [c for c in changed if not c.is_azure]
+    aws = [c for c in changed if c.type.startswith("aws_")]  # not just "not Azure": random_, null_ etc. have no region
     region = plan_region(plan) if aws else ""
     if allowed and aws and region and _region(region) not in allowed:  # AWS: one region for the whole plan
         problems.append(DesignProblem("provider `aws`", "Region", f"`{region}`", expected_regions, True))
