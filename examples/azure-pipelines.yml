@@ -7,7 +7,7 @@ resources:
     - repository: provisionguard # keep this name, the template refers to it
       type: git
       name: provisionguard # the imported repository; use Project/provisionguard if it is in another project
-      ref: refs/heads/main # pin a release tag for real use, e.g. refs/tags/v1.1.0
+      ref: refs/heads/main # pin a release tag for real use, e.g. refs/tags/v1.2.0
 
 pool:
   vmImage: ubuntu-latest
