@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 
 from provisionguard import azure_diagram
-from provisionguard.diagram import render, to_dot
+from provisionguard.diagram import _annotate, diagram_review, render, to_dot
 from tests.test_azure import resource
 
 
@@ -120,6 +120,56 @@ class BuildTest(unittest.TestCase):
         change = resource("azurerm_key_vault.kv", {"name": 'kv<b>"&'})
         dot = to_dot(azure_diagram.build({}, [change]), [change])
         self.assertIn(">kvb&amp;</FONT>", dot)  # < > and quotes removed, & escaped
+
+
+
+class AnnotateTest(unittest.TestCase):
+    """With AI on, the plan still draws the layout; the AI only adds a summary, outside actors and traffic."""
+
+    def review(self, extra):
+        plan, changes = landing_zone()
+        asked = []
+
+        def ask(system, prompt, schema):
+            asked.append(prompt)
+            return extra
+
+        with mock.patch.dict(os.environ, {"AI_PROVIDER": "azure-openai", "AI_MODEL": "gpt-4.1-mini"}):
+            section = diagram_review(plan, changes, ask)
+        return section, asked[0]
+
+    def test_additions_are_drawn_dashed(self):
+        plan, changes = landing_zone()
+        subnet = next(n["id"] for n in azure_diagram.build(plan, changes)["nodes"] if n["label"].startswith("Subnet"))
+        extra = {"summary": "A hub and spoke with an app subnet.",
+                 "external": [{"id": "internet", "label": "Internet"}],
+                 "edges": [{"from": "internet", "to": subnet, "label": "RDP 3389 from anywhere"},
+                           {"from": "internet", "to": "made-up", "label": "x"}]}
+        section, prompt = self.review(extra)
+        self.assertIn(f"{subnet} | Subnet · snet-app", prompt)
+        self.assertIn("(a network, drawn as a box around its subnets)", prompt)
+        self.assertEqual(section.lead, "🗺️ **This change:** A hub and spoke with an app subnet.")
+        self.assertIn('n1(("Internet"))', section.body)  # outside Azure, dashed circle
+        self.assertIn("-.->|RDP 3389 from anywhere|", section.body)
+        self.assertNotIn("made-up", section.body)
+        self.assertIn("Azure OpenAI (gpt-4.1-mini) added the summary and the outside connections", section.body)
+        self.assertIn("subgraph", section.body)  # the plan's layout is kept
+
+    def test_ai_off_or_failed(self):
+        section, _ = self.review(None)
+        self.assertEqual(section.lead, "")
+        self.assertNotIn("added the summary", section.body)
+        self.assertIn("Drawn by ProvisionGuard from the plan", section.body)
+
+    def test_dot_draws_additions_dashed(self):
+        plan, changes = landing_zone()
+        diagram = azure_diagram.build(plan, changes)
+        hub = next(n["id"] for n in diagram["nodes"] if n["label"].startswith("VNet"))
+        annotated = _annotate(diagram, {"summary": "", "external": [{"id": "onprem", "label": "On-premises"}],
+                                        "edges": [{"from": "onprem", "to": hub, "label": "VPN"}]})
+        dot = to_dot(annotated, changes)
+        self.assertIn('[label="VPN", style=dashed, color="#bc4c00"', dot)
+        self.assertIn('shape=ellipse, style=dashed', dot)
 
 
 if __name__ == "__main__":

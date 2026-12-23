@@ -9,7 +9,7 @@ Reviews pull requests in Azure Repos with Azure Pipelines, for Terraform that bu
 | 🏷️ Tagging | Yes |
 | 📐 Design | Yes: allowed regions, naming and required settings (e.g. geo-redundant backup), from `policy/design.yaml`. See [`examples/design.yaml`](../examples/design.yaml) |
 | 📊 Quotas, 📏 Right-sizing, 💰 Cost | Not yet, so they are left out of the review |
-| 🗺️ Architecture | Yes: an Azure architecture picture drawn from the plan, attached to the pull request. Resource groups, each network with its subnets inside, peering, NSGs and the other resources, with Azure icons. With AI on, the model chooses what to show |
+| 🗺️ Architecture | Yes: an Azure architecture picture drawn from the plan, attached to the pull request. Resource groups, each network with its subnets inside, peering, NSGs and the other resources, with Azure icons. With AI on, the model adds a one-line summary and the outside connections, e.g. the internet reaching a subnet on RDP (drawn dashed) |
 
 ## Setup
 
@@ -66,7 +66,7 @@ Set these under `parameters:` in your pipeline.
 
 The review is complete without AI. Built-in rules rank the security findings by their check titles: 🔴 high for things exposed now (open to the internet, public data, secrets in code, administrator rights), 🟠 medium for data that could be exposed or lost, 🟡 low for good practice. A high finding makes the verdict red. The architecture diagram is drawn from the plan.
 
-With AI on, the model reads the findings together with your Terraform code and policy. It explains each risk in context, can mark a finding as not applicable, and chooses how to draw the diagram. The verdict is still decided by fixed rules, and every box in the diagram is checked against the plan. If the model can't be reached, the review falls back to the built-in rules.
+With AI on, the model reads the findings together with your Terraform code and policy. It explains each risk in context, can mark a finding as not applicable, and adds a summary and the outside connections (internet, on-premises, ports) to the diagram. The diagram's layout always comes from the plan. The verdict is still decided by fixed rules, and every box in the diagram is checked against the plan. If the model can't be reached, the review falls back to the built-in rules.
 
 It is one setting in your pipeline:
 
