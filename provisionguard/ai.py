@@ -68,7 +68,8 @@ def _strict(schema: Any) -> Any:
 
 
 def _azure_openai(system: str, prompt: str, schema: Dict[str, Any]) -> Dict[str, Any]:
-    endpoint = os.environ.get("AZURE_OPENAI_ENDPOINT", "").strip().rstrip("/")
+    # The portal shows full URLs (…/openai/v1/responses); only the resource's address is needed.
+    endpoint = re.sub(r"/openai(/.*)?$", "", os.environ.get("AZURE_OPENAI_ENDPOINT", "").strip().rstrip("/"))
     model, token = os.environ.get("AI_MODEL", "").strip(), os.environ.get("AZURE_OPENAI_TOKEN", "").strip()
     if token.startswith("$("):  # Azure DevOps leaves an unset variable as its own name: the sign-in failed
         token = ""

@@ -114,6 +114,12 @@ class AzureOpenAITest(unittest.TestCase):
                                    (None, dict(AZURE, AZURE_OPENAI_ENDPOINT="http://plain"), None)):
             self.assertIsNone(self.ask(response, env, err)[0])
 
+    def test_endpoint_pasted_from_the_portal(self):
+        env = dict(AZURE, AZURE_OPENAI_ENDPOINT="https://my-ai.services.ai.azure.com/openai/v1/responses")
+        _, urlopen = self.ask(reply("{}"), env)
+        self.assertEqual(urlopen.call_args.args[0].full_url,
+                         "https://my-ai.services.ai.azure.com/openai/v1/chat/completions")
+
     def test_names(self):
         for env, expected in ((AZURE, "Azure OpenAI (gpt-4.1-mini)"), ({"AI_PROVIDER": "claude-code"}, "Claude"),
                               ({}, "AI")):
