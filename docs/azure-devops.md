@@ -4,12 +4,12 @@ Reviews pull requests in Azure Repos with Azure Pipelines, for Terraform that bu
 
 | Check | On Azure plans |
 |---|---|
-| 🔒 Security | Yes: Checkov, Trivy or both, ranked by built-in rules. Assessed by Claude only if you turn that on |
+| 🔒 Security | Yes: Checkov, Trivy or both, ranked by built-in rules. Assessed by AI only if you turn it on (see [AI](#ai-optional)) |
 | 💥 Existing infrastructure | Updates, replacements and deletions, with what depends on them. Not yet: names already taken |
 | 🏷️ Tagging | Yes |
 | 📐 Design | Yes: allowed regions, naming and required settings (e.g. geo-redundant backup), from `policy/design.yaml`. See [`examples/design.yaml`](../examples/design.yaml) |
 | 📊 Quotas, 📏 Right-sizing, 💰 Cost | Not yet, so they are left out of the review |
-| 🗺️ Architecture | Yes: an Azure architecture picture drawn from the plan, attached to the pull request. Resource groups, each network with its subnets inside, peering, NSGs and the other resources, with Azure icons. Claude chooses what to show instead if you turn it on |
+| 🗺️ Architecture | Yes: an Azure architecture picture drawn from the plan, attached to the pull request. Resource groups, each network with its subnets inside, peering, NSGs and the other resources, with Azure icons. With AI on, the model chooses what to show |
 
 ## Setup
 
@@ -57,15 +57,37 @@ Set these under `parameters:` in your pipeline.
 | `terraformPlanArgs` | | Extra `terraform plan` arguments, e.g. `-var-file=prod.tfvars` |
 | `scanners` | | `checkov`, `trivy`. Overrides `provisionguard.yaml` |
 | `failOn` | `never` | Fail the check on `caution` (red) or `warning` (yellow or red) |
-| `useClaude` | `false` | Sends the Terraform code and findings to Claude for an assessment. Needs the secret pipeline variable `CLAUDE_CODE_OAUTH_TOKEN` |
+| `ai` | `none` | `none`, `azure-openai` or `claude`. See [AI](#ai-optional) |
+| `aiEndpoint` | | For `azure-openai`: the resource's endpoint, e.g. `https://my-ai.openai.azure.com` |
+| `aiModel` | | For `azure-openai`: the deployment name, e.g. `gpt-4.1-mini` |
+| `aiServiceConnection` | `serviceConnection` | For `azure-openai`: the connection used to sign in to the model |
 
-Without `useClaude`, built-in rules rank the security findings by their check titles: 🔴 high for things exposed now (open to the internet, public data, secrets in code, administrator rights), 🟠 medium for data that could be exposed or lost, 🟡 low for good practice. A high finding makes the verdict red. Claude, when on, also uses the code and your policy, and can mark a finding as not applicable.
+## AI (optional)
+
+The review is complete without AI. Built-in rules rank the security findings by their check titles: 🔴 high for things exposed now (open to the internet, public data, secrets in code, administrator rights), 🟠 medium for data that could be exposed or lost, 🟡 low for good practice. A high finding makes the verdict red. The architecture diagram is drawn from the plan.
+
+With AI on, the model reads the findings together with your Terraform code and policy. It explains each risk in context, can mark a finding as not applicable, and chooses how to draw the diagram. The verdict is still decided by fixed rules, and every box in the diagram is checked against the plan. If the model can't be reached, the review falls back to the built-in rules.
+
+It is one setting in your pipeline:
+
+```yaml
+      ai: azure-openai
+      aiEndpoint: https://my-ai.openai.azure.com
+      aiModel: gpt-4.1-mini
+```
+
+**Azure OpenAI** keeps the code in your own Azure tenant. Setup:
+
+1. In the Azure portal, create an *Azure AI Foundry* (or Azure OpenAI) resource and deploy a model that supports structured outputs, e.g. `gpt-4.1-mini` or `gpt-4.1`. The deployment name goes in `aiModel`; the endpoint (*Keys and Endpoint*, `https://<name>.openai.azure.com`) in `aiEndpoint`.
+2. On that resource, *Access control (IAM)* → *Add role assignment* → **Cognitive Services OpenAI User** → the service connection's identity. This role can call models but can't change the resource. No key is used: the pipeline signs in through the service connection.
+
+**Claude** (`ai: claude`) uses a Claude Pro or Max subscription: add the token from `claude setup-token` as the secret pipeline variable `CLAUDE_CODE_OAUTH_TOKEN`. The older `useClaude: true` still works and means the same.
 
 ## Safety
 
 - The pipeline only runs `terraform plan`, with a read-only connection and no stored keys.
 - The plan is never published as an artifact, because it can contain passwords in plain text.
-- Nothing is sent to an AI model unless you set `useClaude`.
+- Nothing is sent to an AI model unless you set `ai`.
 
 ## Troubleshooting
 
@@ -76,3 +98,5 @@ Without `useClaude`, built-in rules rank the security findings by their check ti
 | 403 when posting the review | Step 4 is missing, or was set on another repository |
 | 403 while reading the state | Give the connection *Storage Blob Data Reader* on the storage account |
 | 403 on `listKeys` or a secret during the plan | Reader can't read keys or secrets. Give the connection a read role for that resource |
+| "AI request failed (azure-openai): HTTP 401" or "403" in the Review log | Give the connection *Cognitive Services OpenAI User* on the AI resource; a new role can take a few minutes to apply. The review still posts, using the built-in rules |
+| "AI request failed (azure-openai): HTTP 404" | `aiModel` must be the deployment name, and `aiEndpoint` the resource's endpoint |

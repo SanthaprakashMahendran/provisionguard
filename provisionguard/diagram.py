@@ -383,7 +383,7 @@ def diagram_review(
         diagram = azure_diagram.build(plan, changes)  # Azure: drawn from the plan; other clouds need the AI
     if not diagram:
         return Section(title, "")
-    source = ("Drawn by Claude from the code; every box is checked against the plan." if by_ai
+    source = (f"Drawn by {ai.name()} from the code; every box is checked against the plan." if by_ai
               else "Drawn by ProvisionGuard from the plan: resource groups, resources and what connects them.")
     omitted = diagram.get("omitted") or 0
     if omitted:

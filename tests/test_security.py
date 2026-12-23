@@ -119,7 +119,7 @@ class AssessmentTest(unittest.TestCase):
         # Raw findings stay, folded; the per-resource table is dropped when the AI has answered.
         self.assertIn("<details><summary>All 3 Checkov findings</summary>", text)
         self.assertNotIn("| Resource | Failed checks |", text)
-        self.assertIn("<sub>Checkov 3.2.0 · assessment by Claude, verify before acting</sub>", text)
+        self.assertIn("<sub>Checkov 3.2.0 · assessment by AI, verify before acting</sub>", text)
 
     def test_checks_the_ai_skipped_are_listed(self):
         partial = dict(ASSESSMENT, not_applicable=[])

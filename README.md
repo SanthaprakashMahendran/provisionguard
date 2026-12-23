@@ -6,7 +6,7 @@ The comment starts with a **verdict** (🔴 not ready, 🟡 review first, 🟢 l
 
 | Check | What it tells you |
 |---|---|
-| 🔒 Security | Findings from Checkov, Trivy and/or KICS, grouped and ranked high/medium/low by built-in rules, or assessed in context by Claude if you turn it on |
+| 🔒 Security | Findings from Checkov, Trivy and/or KICS, grouped and ranked high/medium/low by built-in rules, or assessed in context by AI if you turn it on |
 | 💥 Existing infrastructure | Names already taken in AWS, and changes that would update, replace or delete existing resources, with what depends on them |
 | 📊 Service quotas | Current account usage plus this change, against the AWS limits |
 | 📏 Right-sizing | Resources larger than their environment allows, with the monthly saving |
@@ -25,7 +25,7 @@ Every push to the pull request updates the same comment. ProvisionGuard only **r
 2. Your workflow calls this action. GitHub starts a temporary machine, checks out your code and downloads this action.
 3. If the pull request changes nothing under your Terraform folder, `policy/` or `provisionguard.yaml`, it stops there.
 4. Otherwise it logs in to AWS with a read-only role, runs `terraform plan`, runs the security scanners, and runs each check on the plan.
-5. Built-in rules rank the security findings. If you turn Claude on, it assesses them in the context of your code instead, and draws the diagram (for Azure plans ProvisionGuard draws the diagram from the plan when Claude is off). The verdict is always decided by fixed rules.
+5. Built-in rules rank the security findings. If you turn AI on (Claude on GitHub; Claude or Azure OpenAI on Azure DevOps), it assesses them in the context of your code instead, and draws the diagram (for Azure plans ProvisionGuard draws the diagram from the plan when AI is off). The verdict is always decided by fixed rules.
 6. It posts the review as a comment. The machine is then deleted.
 
 Nothing is copied into your repository: the only thing you add is one workflow file.
@@ -233,7 +233,7 @@ TF_DIR=. provisionguard --plan plan.json --dry-run
 
 - Read-only: only describe, list and get calls to AWS; nothing is applied.
 - No stored AWS keys: GitHub gets short-lived credentials for each run, and only for repositories your role trusts.
-- Claude runs with all tools disabled, treats pull request content as data, and never decides the verdict.
+- The AI model gets no tools, treats pull request content as data, and never decides the verdict.
 - The raw scanner findings are always included, so nothing depends on the AI alone.
 
 ## Troubleshooting

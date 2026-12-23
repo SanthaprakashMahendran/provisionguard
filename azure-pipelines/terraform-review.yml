@@ -22,7 +22,25 @@ parameters:
     type: string
     default: never
     values: [never, caution, warning]
-  - name: useClaude # sends the Terraform code and findings to Claude; needs the secret CLAUDE_CODE_OAUTH_TOKEN
+  # AI: off by default, and the review is complete without it (built-in rules rank the findings and draw the
+  # diagram). Turning it on sends the Terraform code and the findings to the model you choose:
+  #   azure-openai  a model deployed in your own Azure OpenAI / AI Foundry resource. Set aiEndpoint and aiModel;
+  #                 the pipeline signs in with aiServiceConnection (default: serviceConnection), so no key is stored.
+  #   claude        your Claude subscription; needs the secret pipeline variable CLAUDE_CODE_OAUTH_TOKEN
+  - name: ai
+    type: string
+    default: none
+    values: [none, azure-openai, claude]
+  - name: aiEndpoint # e.g. https://my-ai.openai.azure.com
+    type: string
+    default: ""
+  - name: aiModel # the deployment name, e.g. gpt-4.1-mini
+    type: string
+    default: ""
+  - name: aiServiceConnection # needs the "Cognitive Services OpenAI User" role on the AI resource
+    type: string
+    default: ""
+  - name: useClaude # older setting, same as ai: claude
     type: boolean
     default: false
 
@@ -127,10 +145,25 @@ steps:
       PROVISIONGUARD_SCANNERS: ${{ parameters.scanners }}
       TRIVY_VERSION: 0.76.1
 
-  - ${{ if parameters.useClaude }}:
+  - ${{ if or(eq(parameters.ai, 'claude'), parameters.useClaude) }}:
       - bash: npm install --global @anthropic-ai/claude-code@2
         displayName: Install Claude Code
-        continueOnError: true # without it the review still posts, minus the AI assessment
+        continueOnError: true # without it the review still posts, using the built-in rules
+
+  # A short-lived Microsoft Entra token for Azure OpenAI, from the service connection: no key to store or rotate.
+  - ${{ if eq(parameters.ai, 'azure-openai') }}:
+      - task: AzureCLI@2
+        displayName: Sign in to Azure OpenAI
+        continueOnError: true # without it the review still posts, using the built-in rules
+        inputs:
+          azureSubscription: ${{ coalesce(parameters.aiServiceConnection, parameters.serviceConnection) }}
+          scriptType: bash
+          scriptLocation: inlineScript
+          inlineScript: |
+            set -euo pipefail
+            token="$(az account get-access-token --resource https://cognitiveservices.azure.com \
+              --query accessToken --output tsv)"
+            echo "##vso[task.setvariable variable=AZURE_OPENAI_TOKEN;issecret=true]$token"
 
   - bash: |
       set -euo pipefail
@@ -148,8 +181,14 @@ steps:
       PR_NUMBER: $(System.PullRequest.PullRequestId)
       HEAD_SHA: $(System.PullRequest.SourceCommitId)
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-      ${{ if parameters.useClaude }}:
+      ${{ if eq(parameters.ai, 'azure-openai') }}:
+        AI_PROVIDER: azure-openai
+        AZURE_OPENAI_ENDPOINT: ${{ parameters.aiEndpoint }}
+        AI_MODEL: ${{ parameters.aiModel }}
+        AZURE_OPENAI_TOKEN: $(AZURE_OPENAI_TOKEN)
+      ${{ elseif or(eq(parameters.ai, 'claude'), parameters.useClaude) }}:
         AI_PROVIDER: claude-code
+        AI_MODEL: ${{ parameters.aiModel }}
         CLAUDE_CODE_OAUTH_TOKEN: $(CLAUDE_CODE_OAUTH_TOKEN)
 
   - ${{ if ne(parameters.failOn, 'never') }}:

@@ -274,7 +274,7 @@ def security_review(
                                  f"| Resource | Check | Location |\n|---|---|---|\n{rows}"))
 
     footer = [f"{r.tool} {r.version}".strip() for r in reports]
-    footer.append("assessment by Claude, verify before acting" if by_ai
+    footer.append(f"assessment by {ai.name()}, verify before acting" if by_ai
                   else "ranked by ProvisionGuard's built-in rules, by check title; read the code before acting")
     parts.append(f"<sub>{' · '.join(footer)}</sub>")
     body = "\n\n".join(parts)
