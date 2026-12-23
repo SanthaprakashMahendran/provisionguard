@@ -126,6 +126,13 @@ class AssessmentTest(unittest.TestCase):
         text, _ = self.section(partial)
         self.assertIn("Not covered by the assessment, review manually: `CKV_AWS_16`", text)
 
+    def test_decorated_check_ids_are_recognised(self):
+        """The model sometimes writes "Checkov CKV_AWS_16" or "CKV_AWS_16 (Checkov)" instead of the bare ID."""
+        decorated = dict(ASSESSMENT, not_applicable=[{"check_ids": ["Checkov CKV_AWS_16"], "reason": "Example only."}])
+        text, _ = self.section(decorated)
+        self.assertNotIn("Not covered by the assessment", text)
+        self.assertIn("(`CKV_AWS_16`)", text)
+
     def test_without_ai_the_built_in_rules_rank(self):
         text, _ = self.section(None)
         self.assertNotIn("🤖", text)
