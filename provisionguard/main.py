@@ -12,6 +12,8 @@ from . import azure_devops
 from .aws_cost import cost_review
 from .aws_quotas import quota_review
 from .aws_rightsizing import rightsizing_review
+from .azure_cost import azure_cost_review
+from .azure_quotas import azure_quota_review
 from .design import design_review
 from .diagram import diagram_review
 from .existing import existing_review
@@ -40,7 +42,7 @@ def plan_details_review(plan: Dict, changes: List[ResourceChange]) -> Section:
         f"| Resource type | Action | Count |\n|---|---|---:|\n{rows}\n\n</details>"
     )
     if azure:
-        body += "\n\nℹ️ Service quotas, right-sizing and cost aren't checked for Azure yet."
+        body += "\n\nℹ️ Right-sizing isn't checked for Azure yet."
     return Section("📋 Plan details", body)
 
 
@@ -58,8 +60,11 @@ REVIEWS: List[Tuple[str, Callable[[Dict, List[ResourceChange]], Optional[Section
 ]
 
 
-# These only know AWS. On an Azure plan they would find nothing and look like a pass, so they are left out.
-AWS_ONLY = {quota_review, rightsizing_review, cost_review}
+# These only know AWS. On an Azure plan they are replaced by their Azure version, or left out (None) rather than
+# finding nothing and looking like a pass.
+AZURE_VERSIONS: Dict[Callable, Optional[Callable]] = {
+    quota_review: azure_quota_review, cost_review: azure_cost_review, rightsizing_review: None,
+}
 
 
 def build_report(plan: Dict) -> str:
@@ -69,10 +74,11 @@ def build_report(plan: Dict) -> str:
 def build_review(plan: Dict) -> Tuple[str, str]:
     """The comment text and the overall verdict ("caution", "warning" or "ok")."""
     changes = resource_changes(plan)
-    skipped = AWS_ONLY if azure_only(plan, changes) else set()
+    azure = azure_only(plan, changes)
     sections = []
-    for title, review in REVIEWS:
-        if review in skipped:
+    for title, chosen in REVIEWS:
+        review = AZURE_VERSIONS.get(chosen, chosen) if azure else chosen
+        if review is None:
             continue
         try:
             section = review(plan, changes)

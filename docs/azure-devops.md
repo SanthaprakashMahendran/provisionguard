@@ -8,7 +8,9 @@ Reviews pull requests in Azure Repos with Azure Pipelines, for Terraform that bu
 | 💥 Existing infrastructure | Updates, replacements and deletions, with what depends on them. Not yet: names already taken |
 | 🏷️ Tagging | Yes |
 | 📐 Design | Yes: allowed regions, naming and required settings (e.g. geo-redundant backup), from `policy/design.yaml`. See [`examples/design.yaml`](../examples/design.yaml) |
-| 📊 Quotas, 📏 Right-sizing, 💰 Cost | Not yet, so they are left out of the review |
+| 📊 Service quotas | Yes: vCPUs (per family and in total), VMs, networks, public IPs and NSGs against the subscription's limits, and whether each VM size is available to the subscription in that region and zone. Read live through the service connection |
+| 💰 Cost | Yes: monthly estimate from Azure's public list prices for VMs, managed disks, Firewall, Bastion, VPN gateways and public IPs. Usage-based resources (Log Analytics, Key Vault, backup) are listed, not priced. Set the currency in `provisionguard.yaml` (`cost: {currency: GBP}`) |
+| 📏 Right-sizing | Not yet, so it is left out of the review |
 | 🗺️ Architecture | Yes: an Azure architecture picture drawn from the plan, attached to the pull request. Resource groups, each network with its subnets inside, peering, NSGs and the other resources, with Azure icons. With AI on, the model adds a one-line summary and the outside connections, e.g. the internet reaching a subnet on RDP (drawn dashed) |
 
 ## Setup
